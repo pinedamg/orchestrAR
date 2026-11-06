@@ -1,0 +1,35 @@
+# Secrets and runtime state
+secrets.env
+.env
+.env.*
+run/
+memory/*.tmp
+memory/backups/
+
+# Internal plans, private docs, and ephemeral scratchpads
+docs/plans/
+docs/internal/
+docs/private/
+*.plan.md
+*scratch*
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+
+# Logs and ephemeral files
+*.log
+*.lock
+.DS_Store
+
+# Proofs of Concept and databases
+poc/
+*.db
+*.db-wal
+*.db-shm
+.worktrees/
+# Rendered locally from hooks.json.template (contains machine-specific paths)
+hooks.json

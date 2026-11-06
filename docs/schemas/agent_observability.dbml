@@ -1,0 +1,84 @@
+// Agent Observability DBML Specification
+// Single Source of Truth for Antigravity Orchestrator Telemetry Bus (harness_telemetry.db)
+
+Table tool_executions {
+  execution_id text [pk, not null, note: 'Unique execution identifier (UUID)']
+  session_id text [not null, note: 'Parent conversation or trace ID']
+  tool_name text [not null, note: 'Name of the tool invoked (e.g. run_command, view_file)']
+  args_hash text [not null, note: 'SHA256 checksum prefix of input parameters']
+  args_preview text [note: 'Truncated preview of tool arguments']
+  status text [not null, note: 'Execution outcome status: running, success, failed, timeout, blocked']
+  exit_code integer [note: 'Process exit code or tool return code']
+  duration_ms real [not null, default: 0.0, note: 'Execution duration in milliseconds']
+  error_type text [note: 'Classification of failure (e.g. CommandTimeout, PermissionDenied)']
+  error_message text [note: 'Extracted error message or stack trace tail']
+  created_at real [not null, note: 'Unix timestamp of execution launch']
+
+  indexes {
+    (session_id, created_at) [name: 'idx_tool_exec_session']
+    (session_id, tool_name, args_hash, created_at) [name: 'idx_tool_exec_dedup']
+  }
+}
+
+Table agent_messages {
+  message_id text [pk, not null, note: 'Unique message identifier (UUID)']
+  session_id text [not null, note: 'Active conversation session ID']
+  sender_role text [not null, note: 'Subagent role generating message']
+  recipient_id text [not null, note: 'Target conversation ID (caller or peer)']
+  raw_size_bytes integer [not null, note: 'Byte length before linter sanitization']
+  sanitized_size_bytes integer [not null, note: 'Byte length after sanitizing protocol tags']
+  emoji_count integer [not null, default: 0, note: 'Total decorative emojis detected']
+  validation_status text [not null, note: 'L1/L2 verdict: valid, sanitized, rejected, leaked']
+  error_details text [note: 'Validation failure diagnostics if rejected or leaked']
+  created_at real [not null, note: 'Unix timestamp when message entered telemetry bus']
+
+  indexes {
+    (session_id, sender_role, created_at) [name: 'idx_agent_msg_sender']
+    (session_id, validation_status) [name: 'idx_agent_msg_status']
+  }
+}
+
+Table hitl_escalations {
+  escalation_id text [pk, not null, note: 'Unique escalation event identifier']
+  session_id text [not null, note: 'Session context where escalation triggered']
+  subagent_role text [not null, note: 'Role initiating human operator escalation']
+  question text [not null, note: 'Question posed to human operator']
+  options_json text [not null, note: 'JSON array of valid choices presented']
+  target_command_hash text [note: 'Hash of command awaiting approval if gated']
+  status text [not null, default: 'pending', note: 'Status: pending, approved, rejected, timeout, aborted']
+  created_at real [not null, note: 'Unix timestamp when escalation opened']
+  resolved_at real [note: 'Unix timestamp when human resolved escalation']
+  latency_seconds real [note: 'Total human response latency in seconds']
+
+  indexes {
+    (session_id, status) [name: 'idx_hitl_session_status']
+    (target_command_hash) [name: 'idx_hitl_target_cmd']
+  }
+}
+
+Table circuit_breaker_events {
+  event_id text [pk, not null, note: 'Unique circuit breaker event ID']
+  session_id text [not null, note: 'Session identifier where event occurred']
+  breaker_type text [not null, note: 'Type of breaker: repetitive_tool, identical_error, turn_budget']
+  signature text [not null, note: 'Semantic signature triggering trip (args_hash or error regex)']
+  trigger_count integer [not null, default: 1, note: 'Occurrences counted within window']
+  window_seconds real [not null, note: 'Sliding window duration in seconds']
+  action_taken text [not null, note: 'Mitigation action taken: tripped, throttled, escalated, auto_heal']
+  created_at real [not null, note: 'Unix timestamp of trip event']
+
+  indexes {
+    (session_id, breaker_type, signature, created_at) [name: 'idx_circuit_breaker_trip']
+  }
+}
+
+Table dead_letter_spans {
+  span_id text [pk, not null, note: 'Unique dead-letter span identifier']
+  session_id text [not null, note: 'Session identifier of failed span']
+  failure_code text [not null, note: 'Machine readable categorization code']
+  details_json text [not null, note: 'Full serialization of agent state, error, and memory dump']
+  created_at real [not null, note: 'Unix timestamp when quarantined']
+
+  indexes {
+    (session_id, failure_code, created_at) [name: 'idx_dead_letter_lookup']
+  }
+}

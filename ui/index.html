@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>orchestrAR // Multi-Session Live Control</title>
+  <style>
+    :root {
+      --bg: #090d16; --card: #111827; --card-hover: #17223b; --border: #1e293b;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #06b6d4; --emerald: #10b981;
+      --amber: #f59e0b; --rose: #ef4444; --purple: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    body { background: var(--bg); color: var(--text); font-size: 13px; line-height: 1.4; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    header { background: #0c1222; border-bottom: 1px solid var(--border); padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    .brand { font-weight: 800; font-size: 15px; letter-spacing: 0.08em; display: flex; align-items: center; gap: 8px; }
+    .badge { padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+    .badge-live { background: rgba(16,185,129,0.15); color: var(--emerald); border: 1px solid var(--emerald); }
+    .badge-pulse { animation: pulse 1.5s infinite cubic-bezier(0.4, 0, 0.6, 1); }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .kpis { display: flex; gap: 16px; align-items: center; }
+    .kpi { display: flex; flex-direction: column; align-items: flex-end; }
+    .kpi-val { font-size: 13px; font-weight: 700; color: var(--accent); }
+    .kpi-lbl { font-size: 9px; color: var(--muted); text-transform: uppercase; }
+    .sessions-bar { background: #0b101d; border-bottom: 1px solid var(--border); padding: 8px 18px; display: flex; gap: 8px; overflow-x: auto; flex-shrink: 0; align-items: center; }
+    .sess-pill { background: #111827; border: 1px solid #1e293b; border-radius: 6px; padding: 6px 11px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-width: 165px; transition: all 0.15s ease; }
+    .sess-pill:hover { border-color: var(--accent); background: var(--card-hover); }
+    .sess-pill.active { border-color: var(--accent); background: #13233f; box-shadow: 0 0 0 1px var(--accent); }
+    .sess-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 11px; color: #fff; gap: 6px; }
+    .sess-sub { font-size: 9px; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    main { display: flex; flex: 1; overflow: hidden; }
+    .flow-col { flex: 1; display: flex; flex-direction: column; overflow-y: auto; padding: 14px; gap: 14px; border-right: 1px solid var(--border); }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+    .panel-head { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .dag-layer { margin-bottom: 12px; }
+    .layer-title { font-size: 10px; font-weight: 700; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; }
+    .nodes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+    .agent-card { background: #0d1527; border: 1px solid #1e293b; border-radius: 5px; padding: 8px 10px; cursor: pointer; transition: all 0.15s ease; position: relative; }
+    .agent-card:hover { border-color: var(--accent); background: var(--card-hover); }
+    .agent-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .agent-card.st-running, .agent-card.st-working { border-color: var(--emerald); box-shadow: 0 0 10px rgba(16,185,129,0.25); }
+    .agent-card.st-waiting_hitl, .agent-card.st-blocked { border-color: var(--amber); box-shadow: 0 0 10px rgba(245,158,11,0.25); }
+    .agent-card.st-completed { border-color: #0e7490; }
+    .agent-name { font-weight: 700; font-size: 12px; color: #fff; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+    .agent-dot { width: 7px; height: 7px; border-radius: 50%; background: #475569; display: inline-block; }
+    .st-running .agent-dot, .st-working .agent-dot { background: var(--emerald); box-shadow: 0 0 6px var(--emerald); }
+    .st-waiting_hitl .agent-dot, .st-blocked .agent-dot { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+    .st-completed .agent-dot { background: var(--accent); }
+    .agent-meta { font-size: 10px; color: var(--muted); display: flex; justify-content: space-between; }
+    .log-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .log-table th { text-align: left; padding: 6px 8px; color: var(--muted); border-bottom: 1px solid var(--border); font-size: 10px; }
+    .log-table td { padding: 6px 8px; border-bottom: 1px solid #162033; cursor: pointer; }
+    .log-table tr:hover { background: #17223b; }
+    .tag-allow { color: var(--emerald); font-weight: 700; }
+    .tag-deny { color: var(--rose); font-weight: 700; }
+    .tag-hitl { color: var(--amber); font-weight: 700; }
+    .inspector-col { width: 370px; background: #0c1222; display: flex; flex-direction: column; overflow-y: auto; padding: 14px; gap: 10px; flex-shrink: 0; }
+    .ins-title { font-size: 13px; font-weight: 700; color: #fff; display: flex; align-items: center; justify-content: space-between; }
+    .prop-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #162033; font-size: 11px; gap: 8px; }
+    .prop-lbl { color: var(--muted); flex-shrink: 0; }
+    .prop-val { font-weight: 600; color: var(--accent); text-align: right; word-break: break-all; }
+    .preview-box { background: #080d18; border: 1px solid var(--border); border-radius: 4px; padding: 8px; max-height: 150px; overflow-y: auto; font-size: 11px; white-space: pre-wrap; word-break: break-word; color: #cbd5e1; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: #26354d; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span style="color:var(--accent);">⚡</span> ANTIGRAVITY LIVE MULTI-SESSION CONTROL
+      <span id="connBadge" class="badge badge-live badge-pulse">REACTIVE LIVE</span>
+      <span id="lastTick" style="font-size:10px;color:var(--muted);font-weight:400;"></span>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span id="kpiSessions" class="kpi-val">0</span><span class="kpi-lbl">Live Sessions</span></div>
+      <div class="kpi"><span id="kpiActive" class="kpi-val">0</span><span class="kpi-lbl">Working Now</span></div>
+      <div class="kpi"><span id="kpiSaved" class="kpi-val">0</span><span class="kpi-lbl">Tokens Saved</span></div>
+      <div class="kpi"><span id="kpiGates" class="kpi-val">0 / 0</span><span class="kpi-lbl">Allow / Deny</span></div>
+      <div class="kpi"><span id="kpiDb" class="kpi-val">0 KB</span><span class="kpi-lbl">SQLite WAL</span></div>
+    </div>
+  </header>
+
+  <div class="sessions-bar" id="sessionsBar"></div>
+
+  <main>
+    <div class="flow-col">
+      <div class="panel">
+        <div class="panel-head">
+          <span id="dagHeaderTitle">DAG Flow & Agent Lifecycles (All Sessions)</span>
+          <span style="font-size:9px;color:var(--muted)">Click session pill above or agent node below to inspect</span>
+        </div>
+        <div class="dag-layer">
+          <div class="layer-title">Layer 0 // Root Orchestrator</div>
+          <div class="nodes-grid" id="layer0Grid"></div>
+        </div>
+        <div class="dag-layer">
+          <div class="layer-title">Layer 1 // Domain Leads</div>
+          <div class="nodes-grid" id="layer1Grid"></div>
+        </div>
+        <div class="dag-layer">
+          <div class="layer-title">Layer 2 // Ephemeral Workers</div>
+          <div class="nodes-grid" id="layer2Grid"></div>
+        </div>
+      </div>
+      <div class="panel" style="flex:1;">
+        <div class="panel-head">
+          <span>Live Gate Invocations & Tool Execution Stream</span>
+          <span id="invCount" style="font-size:10px;color:var(--muted)">0 total</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="log-table">
+            <thead>
+              <tr><th>Time</th><th>Workspace / Session</th><th>Tool</th><th>Decision</th><th>Tier</th><th>Target / Hash</th></tr>
+            </thead>
+            <tbody id="toolsTbody"><tr><td colspan="6" style="color:var(--muted);text-align:center;">Streaming live events...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="inspector-col">
+      <div class="ins-title"><span>Live Inspector</span><span id="insBadge" class="badge badge-live">READY</span></div>
+      <div class="prop-row"><span class="prop-lbl">Target / Role:</span><span id="insTarget" class="prop-val">-</span></div>
+      <div class="prop-row"><span class="prop-lbl">Workspace / Pane:</span><span id="insWorkspace" class="prop-val">-</span></div>
+      <div class="prop-row"><span class="prop-lbl">Status:</span><span id="insStatus" class="prop-val">-</span></div>
+      <div class="prop-row"><span class="prop-lbl">Est. Tokens / Duration:</span><span id="insTokens" class="prop-val">0 tok / 0 ms</span></div>
+      <div class="prop-row"><span class="prop-lbl">Updated:</span><span id="insUpdated" class="prop-val">-</span></div>
+      <div style="margin-top:6px;"><div class="layer-title">Live Prompt / Context / CWD</div><div id="insPrompt" class="preview-box">Click any Workspace Session above, Agent Node, or Tool Row to inspect live text.</div></div>
+      <div style="margin-top:6px;"><div class="layer-title">Live Response / Transcript Tail</div><div id="insResponse" class="preview-box">-</div></div>
+      <div style="margin-top:6px;"><div class="layer-title">SQLite Error Pattern Memory</div><div id="insErrors" class="preview-box" style="max-height:110px;">-</div></div>
+    </div>
+  </main>
+  <script>
+    const AGENTS_META = {
+      l0: ["orchestrar"],
+      l1: ["product-lead", "tech-architect", "code-engineer", "qa-auditor", "sre-operator"],
+      l2: ["modular-coder", "test-builder", "dynamic-tester", "health-auditor", "schema-designer", "requirements-analyst", "risk-evaluator", "tech-researcher"]
+    };
+    let stateCache = { sessions: [], active_locks: {}, recent_spans: [], tool_invocations: [], gate_metrics: {}, db_size_bytes: 0, error_patterns: [] };
+    let selectedSession = 'ALL';
+    let selectedAgent = null;
+
+    function initGrids() {
+      const render = (arr, elId) => {
+        document.getElementById(elId).innerHTML = arr.map(r => `
+          <div class="agent-card" id="card-${r}" onclick="inspectAgent('${r}')">
+            <div class="agent-name"><span>${r}</span><span class="agent-dot"></span></div>
+            <div class="agent-meta"><span id="st-${r}">idle</span><span id="tok-${r}">-</span></div>
+          </div>`).join('');
+      };
+      render(AGENTS_META.l0, 'layer0Grid');
+      render(AGENTS_META.l1, 'layer1Grid');
+      render(AGENTS_META.l2, 'layer2Grid');
+    }
+
+    function selectSession(sid) {
+      selectedSession = sid;
+      updateDashboard(stateCache);
+      if (sid !== 'ALL') {
+        const s = (stateCache.sessions || []).find(x => x.session_id === sid);
+        if (s) inspectSessionObj(s);
+      }
+    }
+
+    function renderSessionsBar(sessions) {
+      const bar = document.getElementById('sessionsBar');
+      const allActive = selectedSession === 'ALL' ? 'active' : '';
+      const workingCount = sessions.filter(s => s.status === 'working' || s.status === 'running').length;
+      let html = `
+        <div class="sess-pill ${allActive}" onclick="selectSession('ALL')">
+          <div class="sess-top"><span>🌐 ALL SESSIONS (${sessions.length})</span><span class="agent-dot" style="background:var(--emerald)"></span></div>
+          <div class="sess-sub"><span>Global View</span><span>${workingCount} working</span></div>
+        </div>`;
+      html += sessions.map(s => {
+        const isAct = selectedSession === s.session_id ? 'active' : '';
+        const dotColor = s.status === 'working' ? 'var(--emerald)' : (s.status === 'blocked' ? 'var(--amber)' : '#64748b');
+        const toolTag = s.last_tool ? `⚡ ${s.last_tool}` : (s.pane_id || s.session_id.slice(0, 8));
+        return `
+          <div class="sess-pill ${isAct}" onclick="selectSession('${s.session_id}')">
+            <div class="sess-top"><span>${s.label}</span><span class="agent-dot" style="background:${dotColor}"></span></div>
+            <div class="sess-sub"><span>${ s.status.toUpperCase() } · ${s.pane_id || 'db'}</span><span>${toolTag}</span></div>
+          </div>`;
+      }).join('');
+      bar.innerHTML = html;
+    }
+
+    function updateDashboard(data) {
+      if (!data) return;
+      stateCache = data;
+      const sessions = data.sessions || [];
+      const locks = data.active_locks || {};
+      const allSpans = data.recent_spans || [];
+      const allTools = data.tool_invocations || [];
+      const metrics = data.gate_metrics || {};
+
+      const spans = selectedSession === 'ALL' ? allSpans : allSpans.filter(s => s.session_id === selectedSession);
+      const tools = selectedSession === 'ALL' ? allTools : allTools.filter(t => t.session_id === selectedSession);
+      const currSessObj = sessions.find(s => s.session_id === selectedSession);
+
+      document.getElementById('lastTick').innerText = `· Sync ${new Date().toLocaleTimeString()}`;
+      document.getElementById('kpiSessions').innerText = sessions.length;
+      document.getElementById('kpiActive').innerText = sessions.filter(s => s.status === 'working').length + Object.keys(locks).length;
+      document.getElementById('kpiSaved').innerText = (metrics.savings_tokens || 0).toLocaleString() + ' tok';
+      document.getElementById('kpiGates').innerText = `${metrics.allowed || 0} / ${metrics.denied || 0}`;
+      document.getElementById('kpiDb').innerText = (Math.round((data.db_size_bytes || 0) / 1024)) + ' KB';
+      document.getElementById('invCount').innerText = `${tools.length} shown`;
+      document.getElementById('dagHeaderTitle').innerText = selectedSession === 'ALL'
+        ? 'DAG Flow & Agent Lifecycles (All Live Sessions)'
+        : `DAG Flow // ${currSessObj ? currSessObj.label + ' (' + (currSessObj.pane_id || selectedSession.slice(0,8)) + ')' : selectedSession}`;
+
+      renderSessionsBar(sessions);
+
+      const allAgents = [...AGENTS_META.l0, ...AGENTS_META.l1, ...AGENTS_META.l2];
+      allAgents.forEach(r => {
+        const card = document.getElementById(`card-${r}`);
+        const stLabel = document.getElementById(`st-${r}`);
+        const tokLabel = document.getElementById(`tok-${r}`);
+        if (!card) return;
+        let status = 'idle';
+        const span = spans.find(s => s.agent_role === r);
+        const lock = Object.entries(locks).find(([cid, l]) => l.role === r && (selectedSession === 'ALL' || cid === selectedSession));
+        if ((r === 'orchestrar') && currSessObj && currSessObj.status !== 'idle') {
+          status = currSessObj.status;
+        } else if ((r === 'orchestrar') && selectedSession === 'ALL' && sessions.some(s => s.status === 'working')) {
+          status = 'working';
+        } else if (lock) {
+          status = lock[1].status === 'waiting_hitl' ? 'waiting_hitl' : 'running';
+        } else if (span && span.status) {
+          status = span.status;
+        }
+        card.className = `agent-card ${status !== 'idle' ? 'st-' + status : ''} ${selectedAgent === r ? 'selected' : ''}`;
+        stLabel.innerText = status;
+        tokLabel.innerText = span && span.est_tokens ? `${span.est_tokens}t` : '-';
+      });
+
+      renderTools(tools, sessions);
+      renderErrorPatterns(data.error_patterns || []);
+      if (selectedAgent) inspectAgent(selectedAgent);
+    }
+
+    function renderTools(tools, sessions) {
+      const tbody = document.getElementById('toolsTbody');
+      if (!tools.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;">No tool invocations recorded for this filter yet.</td></tr>';
+        return;
+      }
+      const sessMap = {};
+      sessions.forEach(s => { sessMap[s.session_id] = s.label; });
+      tbody.innerHTML = tools.slice(0, 30).map(t => {
+        const dClass = t.decision === 'allow' ? 'tag-allow' : 'tag-deny';
+        const rClass = t.risk_tier === 'hitl' ? 'tag-hitl' : '';
+        const d = new Date(t.created_at * 1000).toLocaleTimeString();
+        const sLbl = sessMap[t.session_id] || (t.session_id ? t.session_id.slice(0, 10) : 'global');
+        return `<tr onclick='inspectTool(${JSON.stringify(t)})'>
+          <td>${d}</td><td><span style="color:var(--accent)">${sLbl}</span></td><td><b>${t.tool_name}</b></td>
+          <td class="${dClass}">${t.decision}</td><td class="${rClass}">${t.risk_tier}</td>
+          <td style="color:var(--muted)">${t.args_hash || '-'}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function renderErrorPatterns(patterns) {
+      const el = document.getElementById('insErrors');
+      if (!patterns.length) { el.innerText = 'No error patterns seeded.'; return; }
+      el.innerHTML = patterns.map(p => `<div><b>[${p.id}]</b> ${p.signature}<br><span style="color:var(--muted)">Fix: ${p.resolution}</span></div>`).join('<div style="border-top:1px solid #162033;margin:4px 0;"></div>');
+    }
+
+    function inspectSessionObj(s) {
+      selectedAgent = null;
+      document.getElementById('insTarget').innerText = `Session ${s.session_id.slice(0, 12)}`;
+      document.getElementById('insWorkspace').innerText = `${s.label} (${s.pane_id || '-'})`;
+      document.getElementById('insStatus').innerText = s.status.toUpperCase();
+      document.getElementById('insTokens').innerText = `${s.est_tokens || 0} tok / ${s.event_count || 0} events`;
+      document.getElementById('insUpdated').innerText = new Date(s.updated_at * 1000).toLocaleTimeString();
+      document.getElementById('insPrompt').innerText = `Workspace: ${s.label}\nCWD: ${s.cwd || '-'}\nLast Tool: ${s.last_tool || 'none'}`;
+      document.getElementById('insResponse').innerText = s.last_text || 'Session idle / waiting for transcript activity.';
+      document.getElementById('insBadge').innerText = s.status.toUpperCase();
+    }
+
+    function inspectAgent(role) {
+      selectedAgent = role;
+      document.querySelectorAll('.agent-card').forEach(c => c.classList.remove('selected'));
+      const activeCard = document.getElementById(`card-${role}`);
+      if (activeCard) activeCard.classList.add('selected');
+      const spans = selectedSession === 'ALL' ? (stateCache.recent_spans || []) : (stateCache.recent_spans || []).filter(s => s.session_id === selectedSession);
+      const span = spans.find(s => s.agent_role === role);
+      const currSess = (stateCache.sessions || []).find(s => s.session_id === (span ? span.session_id : selectedSession));
+      document.getElementById('insTarget').innerText = role;
+      document.getElementById('insWorkspace').innerText = currSess ? `${currSess.label} (${currSess.pane_id})` : 'Global';
+      document.getElementById('insStatus').innerText = span ? span.status : (currSess && (role === 'orchestrar') ? currSess.status : 'idle');
+      document.getElementById('insTokens').innerText = span ? `${span.est_tokens || 0} tok / ${Math.round(span.duration_ms || 0)} ms` : '0 tok / 0 ms';
+      document.getElementById('insUpdated').innerText = span ? new Date(span.updated_at * 1000).toLocaleTimeString() : '-';
+      document.getElementById('insPrompt').innerText = span && span.prompt_preview ? span.prompt_preview : (currSess ? `CWD: ${currSess.cwd}` : 'No active prompt captured.');
+      document.getElementById('insResponse').innerText = span && span.response_preview ? span.response_preview : (currSess && currSess.last_text ? currSess.last_text : 'No response captured yet.');
+      document.getElementById('insBadge').innerText = role.toUpperCase();
+    }
+
+    function inspectTool(t) {
+      selectedAgent = null;
+      document.getElementById('insTarget').innerText = `tool:${t.tool_name}`;
+      document.getElementById('insWorkspace').innerText = t.session_id || 'global';
+      document.getElementById('insStatus').innerText = `${t.decision.toUpperCase()} (${t.risk_tier})`;
+      document.getElementById('insTokens').innerText = t.decision === 'deny' ? '850 tok saved / <5ms' : '~0 tok / <5ms';
+      document.getElementById('insUpdated').innerText = new Date(t.created_at * 1000).toLocaleTimeString();
+      document.getElementById('insPrompt').innerText = `Session ID: ${t.session_id}\nTool: ${t.tool_name}\nTarget/Args Hash: ${t.args_hash}`;
+      document.getElementById('insResponse').innerText = `Gate Decision: ${t.decision}\nRisk Tier: ${t.risk_tier}\nInvocation ID: ${t.invocation_id}`;
+      document.getElementById('insBadge').innerText = t.decision.toUpperCase();
+    }
+
+    async function reactiveLoop() {
+      try {
+        const r = await fetch('/api/state?t=' + Date.now(), { cache: 'no-store' });
+        if (r.ok) updateDashboard(await r.json());
+      } catch (e) {}
+      setTimeout(reactiveLoop, 1000);
+    }
+
+    function connectSSE() {
+      try {
+        const es = new EventSource('/api/stream');
+        es.onmessage = (e) => { try { updateDashboard(JSON.parse(e.data)); } catch (err) {} };
+        es.onerror = () => { es.close(); setTimeout(connectSSE, 3000); };
+      } catch (e) {}
+    }
+
+    initGrids();
+    connectSSE();
+    reactiveLoop();
+  </script>
+</body>
+</html>

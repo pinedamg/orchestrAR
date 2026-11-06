@@ -1,0 +1,53 @@
+// Phoenix Observability & Auto-Healing DBML Specification
+// Single Source of Truth for Phoenix Bridge & Auto-Healing Telemetry Bus (harness_telemetry.db)
+
+Table auto_heal_events {
+  event_id text [pk, not null, note: 'Unique auto-heal event identifier (UUID)']
+  session_id text [not null, note: 'Parent conversation or agent trace ID']
+  tool_execution_id text [note: 'Correlated tool_executions.execution_id if triggered by tool failure']
+  tier text [not null, note: 'Healing tier: L1_TRANSPARENT, L2_DIAGNOSTIC, BREAKER_TRIPPED']
+  tool_name text [not null, note: 'Tool affected (e.g. run_command, replace_file_content)']
+  error_type text [not null, note: 'Error classification (e.g. SyntaxError, RuboCopViolation, Timeout)']
+  error_signature text [not null, note: 'Normalized error signature or hash']
+  pattern_id text [note: 'Matched pattern ID from memory (e.g. ERR-003) or null']
+  hypothesis_text text [note: 'Diagnostic hypothesis or heuristic applied']
+  action_applied text [not null, note: 'Remediation action taken (autofix, arg rewrite, retry, rollback)']
+  status text [not null, note: 'Outcome: attempted, healed, failed, escalated']
+  retry_count integer [not null, default: 1, note: 'Attempt index within bounded cycle']
+  duration_ms real [not null, default: 0.0, note: 'Total healing logic execution latency in ms']
+  created_at real [not null, note: 'Unix timestamp when auto-heal event occurred']
+
+  indexes {
+    (session_id, created_at) [name: 'idx_auto_heal_session']
+    (tier, status) [name: 'idx_auto_heal_tier_status']
+    (error_signature) [name: 'idx_auto_heal_signature']
+  }
+}
+
+Table telemetry_sync_state {
+  source_table text [pk, not null, note: 'Source telemetry table name (tool_executions, auto_heal_events, agent_messages, circuit_breaker_events)']
+  last_synced_rowid integer [not null, default: 0, note: 'Last exported SQLite rowid checkpoint']
+  last_synced_at real [not null, note: 'Unix timestamp of last successful OTLP export batch']
+  total_exported_count integer [not null, default: 0, note: 'Cumulative spans exported to Phoenix']
+  export_status text [not null, default: 'idle', note: 'Sync state: idle, syncing, error']
+  last_error text [note: 'Last export failure message if any']
+
+  indexes {
+    (source_table) [name: 'idx_sync_source']
+  }
+}
+
+Table phoenix_span_mappings {
+  span_id text [pk, not null, note: 'Internal 64-bit hex span ID generated for OpenTelemetry']
+  trace_id text [not null, note: '128-bit hex trace ID generated deterministically from session_id']
+  parent_span_id text [note: 'Parent 64-bit hex span ID in span hierarchy']
+  entity_type text [not null, note: 'Entity type: agent_session, tool_execution, auto_heal_event, circuit_breaker']
+  entity_id text [not null, note: 'Internal primary key (execution_id, event_id, message_id)']
+  span_kind text [not null, note: 'OpenInference span kind: AGENT, TOOL, CHAIN']
+  synced_at real [not null, note: 'Unix timestamp when dispatched to Phoenix OTLP endpoint']
+
+  indexes {
+    (trace_id, span_id) [name: 'idx_span_mapping_trace']
+    (entity_type, entity_id) [name: 'idx_span_mapping_entity']
+  }
+}

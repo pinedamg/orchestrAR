@@ -1,0 +1,136 @@
+// DBML schema: docs/schemas/e2e_diagnostics.dbml
+// Single Source of Truth for E2E Web Diagnostics & Auto-Heal Circuit Breaker Persistence
+
+enum verdict_status {
+  PASS
+  WARN
+  FAIL
+  BLOCKED
+}
+
+enum verdict_severity {
+  NONE
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum circuit_state {
+  CLOSED
+  HALF_OPEN
+  OPEN
+  FORCED_OPEN
+}
+
+enum hypothesis_status {
+  PENDING
+  APPLIED
+  VERIFIED_SUCCESS
+  FAILED
+}
+
+enum escalation_status {
+  NONE
+  PENDING_HUMAN_APPROVAL
+  ESCALATED_TO_HUMAN
+  RESOLVED
+  ABORTED
+}
+
+Table diagnostic_runs {
+  id varchar(36) [pk, note: "UUID"]
+  session_id varchar(128) [not null]
+  cycle_id varchar(36) [note: "References auto_heal_cycles.id"]
+  target_url text [not null]
+  status verdict_status [not null]
+  severity verdict_severity [not null]
+  summary text [not null]
+  primary_root_cause text
+  recommended_action text
+  preflight_status_code int [not null]
+  preflight_reachable boolean [not null, default: true]
+  preflight_dns_ms float [default: 0]
+  preflight_ssl_valid boolean [default: true]
+  visual_screenshot_path text
+  visual_layout_shift boolean [default: false]
+  network_total_requests int [default: 0]
+  network_duration_ms float [default: 0]
+  created_at timestamp [not null, default: `now()`]
+
+  indexes {
+    session_id
+    cycle_id
+    created_at
+  }
+}
+
+Table network_issues {
+  id bigserial [pk]
+  diagnostic_run_id varchar(36) [not null, ref: > diagnostic_runs.id]
+  issue_type varchar(32) [not null, note: "CORS | FAILED_REQUEST"]
+  url text [not null]
+  method varchar(16)
+  status_code int
+  error_message text
+  created_at timestamp [not null, default: `now()`]
+
+  indexes {
+    diagnostic_run_id
+  }
+}
+
+Table console_logs {
+  id bigserial [pk]
+  diagnostic_run_id varchar(36) [not null, ref: > diagnostic_runs.id]
+  level varchar(16) [not null, note: "error | warning | info | debug"]
+  text text [not null]
+  source_url text
+  line_number int
+  stack_trace text
+  emitted_at timestamp [not null, default: `now()`]
+
+  indexes {
+    diagnostic_run_id
+    level
+  }
+}
+
+Table auto_heal_cycles {
+  id varchar(36) [pk, note: "UUID"]
+  session_id varchar(128) [not null]
+  circuit_state circuit_state [not null, default: 'CLOSED']
+  current_attempt int [not null, default: 0]
+  max_attempts int [not null, default: 3]
+  current_turn int [not null, default: 0]
+  max_turns int [not null, default: 10]
+  is_escalated boolean [not null, default: false]
+  escalation_status escalation_status [not null, default: 'NONE']
+  escalation_reason text
+  escalated_at timestamp
+  created_at timestamp [not null, default: `now()`]
+  updated_at timestamp [not null, default: `now()`]
+
+  indexes {
+    session_id
+    circuit_state
+  }
+}
+
+Table hypotheses {
+  id bigserial [pk]
+  cycle_id varchar(36) [not null, ref: > auto_heal_cycles.id]
+  attempt_number int [not null]
+  hypothesis_text text [not null]
+  root_cause_category varchar(64)
+  proposed_fix text [not null]
+  status hypothesis_status [not null, default: 'PENDING']
+  diagnostics_run_id varchar(36) [ref: > diagnostic_runs.id]
+  failure_reason text
+  tested_at timestamp [not null, default: `now()`]
+
+  indexes {
+    cycle_id
+    attempt_number
+  }
+}
