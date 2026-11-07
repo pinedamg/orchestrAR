@@ -63,81 +63,67 @@ To preserve the strict performance rule:
 - **Decoupled Asynchronous Path**: The `scripts/phoenix_exporter.py` script reads increments from `harness_telemetry.db`, using the `telemetry_sync_state` table as the watermark control.
 
 ### Syncer Specification (`scripts/phoenix_exporter.py`)
-1. **One-Shot Mode (`--once`)**: Processes pending events and exits (exit code 0).
-2. **Daemon Mode (`--daemon --interval 5`)**: Runs a continuous loop, sleeping $N$ seconds between syncs.
-3. **Transaction Handling**: Each successfully exported batch updates `last_synced_rowid` and `total_exported_count` within a single SQLite transaction to avoid duplicate spans.
-4. **OTel Idempotency**: `trace_id` and `span_id` are derived deterministically from the unique identifiers (`execution_id`, `event_id`, `message_id`).
+1. **Drain Mode (`--drain`)**: Processes pending telemetry and lifecycle events and exits (exit code 0).
+2. **Daemon Mode (`--daemon --interval 5`)**: Runs a continuous loop, sleeping $N$ seconds between sync passes.
+3. **Span Reconciliation (300s Cycle)**: In daemon mode, triggers a span reconciliation check every 300 seconds (`RECONCILE_INTERVAL_SECONDS = 300.0`, configurable via `--reconcile-interval`). Reconciles stale open spans exceeding `STALE_MAX_AGE_HOURS = 6.0` by marking them `abandoned`, stamping their final durations, and backfilling missing durations for terminal spans in `harness.db`.
+4. **Full Historical Resync (`--full-resync`)**: Resets all watermarks to zero and replays complete telemetry and agent span history into Phoenix idempotently.
+5. **Transaction Handling**: Each successfully exported batch updates watermark tracking records in `telemetry_sync_state` within SQLite to prevent duplicate spans.
+6. **OTel Idempotency**: `trace_id` and `span_id` are derived deterministically from unique execution and session identifiers.
 
 ---
 
-## 3. Makefile Target Specification
+## 3. Persistent Database Architecture
 
-To orchestrate the Arize Phoenix lifecycle and trace synchronization, the following standard targets are defined in the repository Makefile:
+Arize Phoenix is backed by a local, persistent SQLite database located at:
+`~/.agents/run/phoenix.db`
+
+Configured via the environment variable:
+`PHOENIX_SQL_DATABASE_URL="sqlite:///$HOME/.agents/run/phoenix.db"`
+
+This ensures that:
+- Traces and evaluation spans survive daemon and server restarts.
+- Data sovereignty is maintained with 100% offline, local persistence.
+- Zero token costs or cloud dependencies are incurred for trace storage.
+
+---
+
+## 4. Makefile Target Specification
+
+To orchestrate the Arize Phoenix lifecycle, trace synchronization, and resync operations, the following targets are defined in the repository Makefile:
 
 ```makefile
 PHOENIX_PORT ?= 6006
-PHOENIX_LOG := $(HOME)/.agents/run/phoenix.log
-PHOENIX_PID := $(HOME)/.agents/run/phoenix.pid
-SYNC_PID := $(HOME)/.agents/run/phoenix_sync.pid
+PHOENIX_DB ?= $(HOME)/.agents/run/phoenix.db
+STATE_DB ?= $(HOME)/.agents/run/harness.db
 
-.PHONY: phoenix-start phoenix-stop phoenix-status phoenix-sync phoenix-daemon
+.PHONY: phoenix phoenix-stop phoenix-install phoenix-start phoenix-sync phoenix-resync
 
-phoenix-start:
-	@echo "==> Starting Arize Phoenix at http://localhost:$(PHOENIX_PORT) ..."
-	@mkdir -p $(HOME)/.agents/run
-	@if lsof -Pi :$(PHOENIX_PORT) -sTCP:LISTEN -t >/dev/null ; then \
-		echo "Arize Phoenix is already running on port $(PHOENIX_PORT)."; \
-	else \
-		nohup $(PYTHON) -m phoenix.server.main serve --port $(PHOENIX_PORT) > $(PHOENIX_LOG) 2>&1 & \
-		echo $$! > $(PHOENIX_PID); \
-		echo "Phoenix started with PID $$(cat $(PHOENIX_PID)). UI available at http://localhost:$(PHOENIX_PORT)"; \
-	fi
-
-phoenix-stop:
-	@echo "==> Stopping Arize Phoenix and background syncers..."
-	@if [ -f $(PHOENIX_PID) ]; then \
-		kill -15 $$(cat $(PHOENIX_PID)) 2>/dev/null || true; \
-		rm -f $(PHOENIX_PID); \
-		echo "Phoenix server stopped."; \
-	fi
-	@if [ -f $(SYNC_PID) ]; then \
-		kill -15 $$(cat $(SYNC_PID)) 2>/dev/null || true; \
-		rm -f $(SYNC_PID); \
-		echo "Sync daemon stopped."; \
-	fi
-
-phoenix-status:
-	@echo "==> Arize Phoenix and Telemetry status:"
-	@curl -s -o /dev/null -w "Phoenix HTTP Status: %{http_code}\n" http://localhost:$(PHOENIX_PORT)/ || echo "Phoenix is not responding at localhost:$(PHOENIX_PORT)"
-	@if [ -f $(PHOENIX_PID) ] && ps -p $$(cat $(PHOENIX_PID)) > /dev/null; then \
-		echo "Phoenix Daemon: ACTIVE (PID $$(cat $(PHOENIX_PID)))"; \
-	else \
-		echo "Phoenix Daemon: INACTIVE"; \
-	fi
-	@if [ -f $(SYNC_PID) ] && ps -p $$(cat $(SYNC_PID)) > /dev/null; then \
-		echo "Sync Exporter: ACTIVE (PID $$(cat $(SYNC_PID)))"; \
-	else \
-		echo "Sync Exporter: INACTIVE"; \
-	fi
+phoenix:
+	@echo "==> Starting Arize Phoenix and Live Daemon Exporter..."
+	@nohup $(PYTHON) scripts/phoenix_exporter.py --server --port $(PHOENIX_PORT) --phoenix-db $(PHOENIX_DB) ...
+	@nohup $(PYTHON) scripts/phoenix_exporter.py --daemon --state-db-path $(STATE_DB) ...
 
 phoenix-sync:
-	@echo "==> Running incremental sync to Phoenix..."
-	@$(PYTHON) scripts/phoenix_exporter.py --once
+	@echo "==> Draining pending telemetry traces to Phoenix..."
+	@$(PYTHON) scripts/phoenix_exporter.py --drain --state-db-path $(STATE_DB)
 
-phoenix-daemon:
-	@echo "==> Starting asynchronous sync daemon..."
-	@mkdir -p $(HOME)/.agents/run
-	@nohup $(PYTHON) scripts/phoenix_exporter.py --daemon --interval 3 > $(HOME)/.agents/run/phoenix_sync.log 2>&1 & \
-		echo $$! > $(SYNC_PID); \
-		echo "Sync exporter running with PID $$(cat $(SYNC_PID))."
+phoenix-resync:
+	@echo "==> Resetting Phoenix watermarks and re-exporting full history..."
+	@$(PYTHON) scripts/phoenix_exporter.py --full-resync --state-db-path $(STATE_DB) --batch-size 200
+
+phoenix-stop:
+	@echo "==> Stopping Arize Phoenix and Live Daemon Exporter..."
+	@pkill -f "phoenix_exporter\.py.*--daemon" || true
+	@pkill -f "phoenix_exporter\.py.*--server" || true
 ```
 
 ---
 
-## 4. Disconnection Resilience Strategy
+## 5. Disconnection Resilience Strategy
 
 If the Phoenix server is not running or port 6006 is unreachable:
-1. Local hooks **suffer no impact** or latency degradation.
-2. Events continue to accumulate safely in `harness_telemetry.db`.
-3. `phoenix_exporter.py` detects the connection failure (`ConnectionRefusedError`), records the warning in `telemetry_sync_state.last_error`, and retries with exponential backoff without losing events or advancing the watermark.
-4. When Phoenix starts (`make phoenix-start`), the exporter drains the accumulated backlog in transactional batches of 100 records.
+1. Local hooks **suffer no impact** or latency degradation (<15ms critical path).
+2. Events continue to accumulate safely in `harness_telemetry.db` and `harness.db`.
+3. `phoenix_exporter.py` detects connection failures (`URLError` / `ConnectionRefusedError`), records warnings in telemetry, and pauses watermark advancement.
+4. When Phoenix starts (`make phoenix`), the exporter drains the backlog in transactional batches.
+5. In case of state divergence or corrupted watermarks, `make phoenix-resync` can be executed at any time to replay the entire trace timeline idempotently.

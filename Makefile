@@ -3,8 +3,10 @@ TARGET_DIR ?= $(HOME)/.agents-orchestrar
 REPO_DIR := $(shell pwd)
 PYTHON := python3
 PHOENIX_PORT ?= 6006
+PHOENIX_DB ?= $(HOME)/.agents/run/phoenix.db
+STATE_DB ?= $(HOME)/.agents/run/harness.db
 
-.PHONY: help test test-full lint install sync status diff clean hooks-install db-vacuum dashboard demo phoenix phoenix-stop phoenix-install phoenix-start phoenix-sync
+.PHONY: help test test-full lint install sync status diff clean hooks-install db-vacuum dashboard demo phoenix phoenix-stop phoenix-install phoenix-start phoenix-sync phoenix-resync
 
 help:
 	@echo "orchestrar commands:"
@@ -18,6 +20,7 @@ help:
 	@echo "  make phoenix-install  Install optional Arize Phoenix & OpenTelemetry packages"
 	@echo "  make phoenix-start    Launch Arize Phoenix in background (http://localhost:6006)"
 	@echo "  make phoenix-sync     Drain pending telemetry traces to Phoenix"
+	@echo "  make phoenix-resync   Reset Phoenix watermarks and re-export full history"
 	@echo "  make hooks-install    Install lefthook Git hooks locally"
 	@echo "  make db-vacuum        Run dream state consolidation on harness.db"
 	@echo "  make install          Deploy live symlinks from repo to ~/.agents"
@@ -65,7 +68,7 @@ phoenix:
 		echo "==> Arize Phoenix already running (port $(PHOENIX_PORT))."; \
 	else \
 		echo "==> Starting Arize Phoenix in background on http://localhost:$(PHOENIX_PORT)..."; \
-		nohup $(PYTHON) scripts/phoenix_exporter.py --server --port $(PHOENIX_PORT) </dev/null > /tmp/phoenix.log 2>&1 & \
+		nohup $(PYTHON) scripts/phoenix_exporter.py --server --port $(PHOENIX_PORT) --phoenix-db $(PHOENIX_DB) </dev/null > /tmp/phoenix.log 2>&1 & \
 		echo $$! > /tmp/phoenix_server.pid; \
 		sleep 1; \
 	fi
@@ -73,7 +76,7 @@ phoenix:
 		echo "==> Arize Phoenix Live Daemon Exporter is already running."; \
 	else \
 		echo "==> Starting Arize Phoenix Live Daemon Exporter in background..."; \
-		nohup $(PYTHON) scripts/phoenix_exporter.py --daemon </dev/null > /tmp/phoenix_exporter.log 2>&1 & \
+		nohup $(PYTHON) scripts/phoenix_exporter.py --daemon --state-db-path $(STATE_DB) </dev/null > /tmp/phoenix_exporter.log 2>&1 & \
 		echo $$! > /tmp/phoenix_daemon.pid; \
 		sleep 1; \
 	fi
@@ -97,7 +100,11 @@ phoenix-start: phoenix
 
 phoenix-sync:
 	@echo "==> Draining pending telemetry traces to Phoenix..."
-	@$(PYTHON) scripts/phoenix_exporter.py --drain
+	@$(PYTHON) scripts/phoenix_exporter.py --drain --state-db-path $(STATE_DB)
+
+phoenix-resync:
+	@echo "==> Resetting Phoenix watermarks and re-exporting full history..."
+	@$(PYTHON) scripts/phoenix_exporter.py --full-resync --state-db-path $(STATE_DB) --batch-size 200
 
 install: lint
 	@echo "==> Deploying live symlinks from repo to $(TARGET_DIR)..."

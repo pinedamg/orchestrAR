@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Contract tests for agent span lifecycle helpers and span closure."""
+
 import shutil
 import sqlite3
 import sys
@@ -7,10 +8,15 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
 
 from scripts.agent_span_lifecycle import (  # noqa: E402
     STALE_SPAN_STATUS,
@@ -23,15 +29,21 @@ from scripts.harness_state import HarnessStateManager  # noqa: E402
 
 class TestComputeFinalDuration(unittest.TestCase):
     def test_terminal_transition_stamps_wall_clock_duration(self):
-        self.assertEqual(compute_final_duration(1000.0, 1002.5, 0.0, "completed"), 2500.0)
+        self.assertEqual(
+            compute_final_duration(1000.0, 1002.5, 0.0, "completed"), 2500.0
+        )
         self.assertEqual(compute_final_duration(1000.0, 1002.5, 0.0, "FAILED"), 2500.0)
 
     def test_non_terminal_status_keeps_previous_duration(self):
         self.assertEqual(compute_final_duration(1000.0, 1002.5, 0.0, "running"), 0.0)
-        self.assertEqual(compute_final_duration(1000.0, 1002.5, 42.0, "waiting_hitl"), 42.0)
+        self.assertEqual(
+            compute_final_duration(1000.0, 1002.5, 42.0, "waiting_hitl"), 42.0
+        )
 
     def test_repeated_terminal_update_preserves_first_duration(self):
-        self.assertEqual(compute_final_duration(1000.0, 9000.0, 2500.0, "completed"), 2500.0)
+        self.assertEqual(
+            compute_final_duration(1000.0, 9000.0, 2500.0, "completed"), 2500.0
+        )
 
     def test_invalid_start_and_clock_skew_are_clamped(self):
         self.assertEqual(compute_final_duration(0.0, 1000.0, 0.0, "completed"), 0.0)
@@ -102,15 +114,23 @@ class TestSpanClosureIntegration(unittest.TestCase):
     def _span(self, span_id):
         conn = self.manager.get_connection()
         try:
-            return conn.execute("SELECT * FROM agent_spans WHERE span_id = ?;", (span_id,)).fetchone()
+            return conn.execute(
+                "SELECT * FROM agent_spans WHERE span_id = ?;", (span_id,)
+            ).fetchone()
         finally:
             conn.close()
 
     def test_terminal_update_closes_span_with_duration(self):
-        self.manager.record_agent_span("sess-1:dev", "sess-1", "orchestrar", "dev", status="running")
+        self.manager.record_agent_span(
+            "sess-1:dev", "sess-1", "orchestrar", "dev", status="running"
+        )
         self.assertEqual(self._span("sess-1:dev")["duration_ms"], 0.0)
 
-        self.assertTrue(self.manager.update_agent_span("sess-1:dev", status="completed", response_preview="done"))
+        self.assertTrue(
+            self.manager.update_agent_span(
+                "sess-1:dev", status="completed", response_preview="done"
+            )
+        )
         span = self._span("sess-1:dev")
         self.assertEqual(span["status"], "completed")
         self.assertGreater(span["duration_ms"], 0.0)
@@ -120,8 +140,12 @@ class TestSpanClosureIntegration(unittest.TestCase):
         self.assertEqual(self._span("sess-1:dev")["duration_ms"], first)
 
     def test_running_update_stays_open(self):
-        self.manager.record_agent_span("sess-2:dev", "sess-2", "orchestrar", "dev", status="running")
-        self.manager.update_agent_span("sess-2:dev", status="running", response_preview="working")
+        self.manager.record_agent_span(
+            "sess-2:dev", "sess-2", "orchestrar", "dev", status="running"
+        )
+        self.manager.update_agent_span(
+            "sess-2:dev", status="running", response_preview="working"
+        )
         span = self._span("sess-2:dev")
         self.assertEqual(span["status"], "running")
         self.assertEqual(span["duration_ms"], 0.0)
@@ -133,7 +157,19 @@ class TestSpanClosureIntegration(unittest.TestCase):
             with conn:
                 conn.execute(
                     "INSERT INTO agent_spans VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-                    ("sess-3:qa", "sess-3", "orchestrar", "qa", "waiting_hitl", "", "", 0, 0.0, old, old),
+                    (
+                        "sess-3:qa",
+                        "sess-3",
+                        "orchestrar",
+                        "qa",
+                        "waiting_hitl",
+                        "",
+                        "",
+                        0,
+                        0.0,
+                        old,
+                        old,
+                    ),
                 )
         finally:
             conn.close()
@@ -151,7 +187,19 @@ class TestSpanClosureIntegration(unittest.TestCase):
             with conn:
                 conn.execute(
                     "INSERT INTO agent_spans VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-                    ("sess-4:dev", "sess-4", "orchestrar", "dev", "completed", "", "ok", 0, 0.0, old, old + 2.0),
+                    (
+                        "sess-4:dev",
+                        "sess-4",
+                        "orchestrar",
+                        "dev",
+                        "completed",
+                        "",
+                        "ok",
+                        0,
+                        0.0,
+                        old,
+                        old + 2.0,
+                    ),
                 )
         finally:
             conn.close()
@@ -190,7 +238,9 @@ class TestBackfillTerminalDurations(unittest.TestCase):
 
         rows = {
             row["span_id"]: row["duration_ms"]
-            for row in self.conn.execute("SELECT span_id, duration_ms FROM agent_spans;")
+            for row in self.conn.execute(
+                "SELECT span_id, duration_ms FROM agent_spans;"
+            )
         }
         self.assertEqual(rows["legacy-completed"], 2000.0)
         self.assertEqual(rows["legacy-failed"], 3500.0)
@@ -198,6 +248,98 @@ class TestBackfillTerminalDurations(unittest.TestCase):
         self.assertEqual(rows["still-running"], 0.0)
         self.assertEqual(rows["never-updated"], 0.0)
         self.assertEqual(backfill_terminal_durations(self.conn), 0)
+
+
+class TestDaemonSpanReconcile(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self.state_db_path = Path(self.temp_dir) / "harness.db"
+        self.telemetry_db_path = Path(self.temp_dir) / "harness_telemetry.db"
+        self.state_manager = HarnessStateManager(self.state_db_path)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def test_daemon_reconciles_spans_on_schedule(self):
+        import phoenix_transport
+        from phoenix_transport import run_daemon_loop
+
+        fake_exporter = MagicMock()
+        fake_exporter.endpoint = "http://localhost:6006/v1/traces"
+        fake_exporter.drain_telemetry = MagicMock(return_value=0)
+        fake_exporter.reconcile_spans = MagicMock(return_value=(0, 0))
+
+        with patch.object(
+            phoenix_transport.time, "sleep", side_effect=KeyboardInterrupt
+        ):
+            run_daemon_loop(
+                fake_exporter, interval=1.0, batch_size=10, reconcile_interval=0.0
+            )
+
+        self.assertTrue(fake_exporter.reconcile_spans.called)
+
+    def test_daemon_skips_reconcile_when_disabled(self):
+        import phoenix_transport
+        from phoenix_transport import run_daemon_loop
+
+        fake_exporter = MagicMock()
+        fake_exporter.endpoint = "http://localhost:6006/v1/traces"
+        fake_exporter.drain_telemetry = MagicMock(return_value=0)
+        fake_exporter.reconcile_spans = MagicMock(return_value=(0, 0))
+
+        with patch.object(
+            phoenix_transport.time, "sleep", side_effect=KeyboardInterrupt
+        ):
+            run_daemon_loop(
+                fake_exporter, interval=1.0, batch_size=10, reconcile_interval=-1.0
+            )
+
+        fake_exporter.reconcile_spans.assert_not_called()
+
+    def test_exporter_reconcile_closes_stale_spans(self):
+        from phoenix_exporter import PhoenixExporter
+
+        stale_time = time.time() - (7 * 3600.0)
+        conn = self.state_manager.get_connection()
+        try:
+            with conn:
+                conn.execute(
+                    "INSERT INTO agent_spans VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                    (
+                        "span-stale-daemon",
+                        "sess-reconcile-1",
+                        "orchestrar",
+                        "agent-worker",
+                        "running",
+                        "start task",
+                        "",
+                        0,
+                        0.0,
+                        stale_time,
+                        stale_time,
+                    ),
+                )
+        finally:
+            conn.close()
+
+        exporter = PhoenixExporter(
+            db_path=self.telemetry_db_path,
+            state_db_path=self.state_db_path,
+        )
+        exporter.reconcile_spans(max_age_hours=6.0)
+
+        read_conn = sqlite3.connect(str(self.state_db_path))
+        read_conn.row_factory = sqlite3.Row
+        try:
+            row = read_conn.execute(
+                "SELECT status, duration_ms FROM agent_spans WHERE span_id = ?;",
+                ("span-stale-daemon",),
+            ).fetchone()
+            self.assertIsNotNone(row)
+            self.assertEqual(row["status"], STALE_SPAN_STATUS)
+            self.assertGreater(row["duration_ms"], 0.0)
+        finally:
+            read_conn.close()
 
 
 if __name__ == "__main__":

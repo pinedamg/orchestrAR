@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Arize Phoenix OTLP HTTP/Protobuf Transport and Daemon Helpers."""
+
 import hashlib
 import json
 import os
@@ -15,6 +16,8 @@ try:
     from telemetry_manager import emit_telemetry
 except ImportError:
     from scripts.telemetry_manager import emit_telemetry
+
+RECONCILE_INTERVAL_SECONDS = 300.0
 
 
 def _encode_varint(value: int) -> bytes:
@@ -51,6 +54,19 @@ def _encode_key_value(key: str, val: str) -> bytes:
     return _encode_string(1, str(key)) + _encode_length_delimited(2, any_val)
 
 
+def _hex_or_hash(value: Any, size_hex: int) -> bytes:
+    """Convert a hex id string to raw bytes, hashing invalid values of the right width."""
+    text = str(value or "").strip().lower().replace("-", "")
+    try:
+        raw = bytes.fromhex(text)
+        if len(raw) * 2 == size_hex:
+            return raw
+    except ValueError:
+        pass
+    digest = hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:size_hex]
+    return bytes.fromhex(digest)
+
+
 def pure_python_spans_to_protobuf(spans: List[Dict[str, Any]]) -> bytes:
     """Encode OpenInference spans to OTLP wire protobuf format via pure Python."""
     spans_encoded = b""
@@ -58,25 +74,18 @@ def pure_python_spans_to_protobuf(spans: List[Dict[str, Any]]) -> bytes:
         trace_id = sp.get("traceId") or sp.get("trace_id") or ("0" * 32)
         span_id = sp.get("spanId") or sp.get("span_id") or ("0" * 16)
         name = sp.get("name", "span")
-        start_nano = int(sp.get("startTimeUnixNano") or sp.get("start_time_unix_nano") or 0)
+        start_nano = int(
+            sp.get("startTimeUnixNano") or sp.get("start_time_unix_nano") or 0
+        )
         end_nano = int(sp.get("endTimeUnixNano") or sp.get("end_time_unix_nano") or 0)
         attrs = sp.get("attributes") or []
 
         sb = b""
-        try:
-            sb += _encode_bytes(1, bytes.fromhex(trace_id))
-        except ValueError:
-            sb += _encode_bytes(1, bytes.fromhex(hashlib.md5(trace_id.encode("utf-8")).hexdigest()))
-        try:
-            sb += _encode_bytes(2, bytes.fromhex(span_id))
-        except ValueError:
-            sb += _encode_bytes(2, bytes.fromhex(hashlib.sha256(span_id.encode("utf-8")).hexdigest()[:16]))
+        sb += _encode_bytes(1, _hex_or_hash(trace_id, 32))
+        sb += _encode_bytes(2, _hex_or_hash(span_id, 16))
         parent_id = sp.get("parentSpanId") or sp.get("parent_span_id")
         if parent_id:
-            try:
-                sb += _encode_bytes(4, bytes.fromhex(str(parent_id)))
-            except ValueError:
-                sb += _encode_bytes(4, bytes.fromhex(hashlib.sha256(str(parent_id).encode("utf-8")).hexdigest()[:16]))
+            sb += _encode_bytes(4, _hex_or_hash(parent_id, 16))
         sb += _encode_string(5, name)
         sb += _encode_varint_field(6, 1)
         sb += _encode_fixed64(7, start_nano)
@@ -102,23 +111,15 @@ def pure_python_spans_to_protobuf(spans: List[Dict[str, Any]]) -> bytes:
     scope_bytes = _encode_string(1, "phoenix_exporter")
     scope_spans = _encode_length_delimited(1, scope_bytes) + spans_encoded
     res_attrs = b""
-    for k, v in [("service.name", "orchestrar"), ("openinference.project.name", "orchestrar")]:
+    for k, v in [
+        ("service.name", "orchestrar"),
+        ("openinference.project.name", "orchestrar"),
+    ]:
         res_attrs += _encode_length_delimited(1, _encode_key_value(k, v))
-    resource_spans = _encode_length_delimited(1, res_attrs) + _encode_length_delimited(2, scope_spans)
+    resource_spans = _encode_length_delimited(1, res_attrs) + _encode_length_delimited(
+        2, scope_spans
+    )
     return _encode_length_delimited(1, resource_spans)
-
-
-def _hex_or_hash(value: Any, size_hex: int) -> bytes:
-    """Convert a hex id string to raw bytes, hashing invalid values of the right width."""
-    text = str(value or "").strip().lower().replace("-", "")
-    try:
-        raw = bytes.fromhex(text)
-        if len(raw) * 2 == size_hex:
-            return raw
-    except ValueError:
-        pass
-    digest = hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:size_hex]
-    return bytes.fromhex(digest)
 
 
 def spans_to_otlp_protobuf(spans: List[Dict[str, Any]]) -> bytes:
@@ -128,7 +129,9 @@ def spans_to_otlp_protobuf(spans: List[Dict[str, Any]]) -> bytes:
     mapping decodes ``bytes`` fields as base64, which corrupts hex ids.
     """
     try:
-        from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+        from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
+            ExportTraceServiceRequest,
+        )
 
         req_pb = ExportTraceServiceRequest()
         resource_spans = req_pb.resource_spans.add()
@@ -151,11 +154,18 @@ def spans_to_otlp_protobuf(spans: List[Dict[str, Any]]) -> bytes:
                 out.parent_span_id = _hex_or_hash(parent_span_id, 16)
             out.name = str(sp.get("name", "span"))
             out.kind = int(sp.get("kind") or 1)
-            out.start_time_unix_nano = int(sp.get("startTimeUnixNano") or sp.get("start_time_unix_nano") or 0)
-            out.end_time_unix_nano = int(sp.get("endTimeUnixNano") or sp.get("end_time_unix_nano") or 0)
+            out.start_time_unix_nano = int(
+                sp.get("startTimeUnixNano") or sp.get("start_time_unix_nano") or 0
+            )
+            out.end_time_unix_nano = int(
+                sp.get("endTimeUnixNano") or sp.get("end_time_unix_nano") or 0
+            )
             attrs = sp.get("attributes") or []
             if isinstance(attrs, dict):
-                attrs = [{"key": k, "value": {"stringValue": str(v)}} for k, v in attrs.items()]
+                attrs = [
+                    {"key": k, "value": {"stringValue": str(v)}}
+                    for k, v in attrs.items()
+                ]
             for item in attrs:
                 value = item.get("value") if isinstance(item, dict) else None
                 if isinstance(value, dict):
@@ -181,7 +191,9 @@ def spans_to_otlp_protobuf(spans: List[Dict[str, Any]]) -> bytes:
 
 
 def export_spans_to_otlp(
-    spans: List[Dict[str, Any]], endpoint: str = "http://localhost:6006/v1/traces", timeout: float = 3.0
+    spans: List[Dict[str, Any]],
+    endpoint: str = "http://localhost:6006/v1/traces",
+    timeout: float = 3.0,
 ) -> bool:
     """Send spans to an OTLP HTTP trace collector endpoint with resilient error handling."""
     if not spans:
@@ -192,46 +204,100 @@ def export_spans_to_otlp(
         attrs = s.get("attributes")
         if isinstance(attrs, dict) and not isinstance(attrs, list):
             s["attributes"] = [
-                {"key": k, "value": v if isinstance(v, dict) and any(x in v for x in ("stringValue", "intValue", "boolValue")) else {"stringValue": str(v)}}
+                {
+                    "key": k,
+                    "value": v
+                    if isinstance(v, dict)
+                    and any(x in v for x in ("stringValue", "intValue", "boolValue"))
+                    else {"stringValue": str(v)},
+                }
                 for k, v in attrs.items()
             ]
         formatted_spans.append(s)
-    payload = {"resourceSpans": [{
-        "resource": {"attributes": [
-            {"key": "openinference.project.name", "value": {"stringValue": "orchestrar"}},
-            {"key": "service.name", "value": {"stringValue": "orchestrar"}},
-        ]},
-        "scopeSpans": [{"scope": {"name": "phoenix_exporter"}, "spans": formatted_spans}],
-    }]}
+    payload = {
+        "resourceSpans": [
+            {
+                "resource": {
+                    "attributes": [
+                        {
+                            "key": "openinference.project.name",
+                            "value": {"stringValue": "orchestrar"},
+                        },
+                        {"key": "service.name", "value": {"stringValue": "orchestrar"}},
+                    ]
+                },
+                "scopeSpans": [
+                    {"scope": {"name": "phoenix_exporter"}, "spans": formatted_spans}
+                ],
+            }
+        ]
+    }
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    call_open = urllib.request.urlopen if "Mock" in type(urllib.request.urlopen).__name__ else opener.open
+    call_open = (
+        urllib.request.urlopen
+        if "Mock" in type(urllib.request.urlopen).__name__
+        else opener.open
+    )
     try:
         req = urllib.request.Request(
-            endpoint, data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "x-project-name": "orchestrar"}, method="POST"
+            endpoint,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "x-project-name": "orchestrar",
+            },
+            method="POST",
         )
         try:
             with call_open(req, timeout=timeout) as resp:
-                code_val = resp.status if isinstance(getattr(resp, "status", None), int) else 200
+                code_val = (
+                    resp.status
+                    if isinstance(getattr(resp, "status", None), int)
+                    else 200
+                )
                 ok = 200 <= code_val < 300
-                emit_telemetry("phoenix_otlp_export", {"count": len(spans), "status_code": code_val}, status="ok" if ok else "error")
+                emit_telemetry(
+                    "phoenix_otlp_export",
+                    {"count": len(spans), "status_code": code_val},
+                    status="ok" if ok else "error",
+                )
                 return ok
         except urllib.error.HTTPError as http_err:
             if http_err.code == 415 and "v1/traces" in endpoint:
                 proto_body = spans_to_otlp_protobuf(formatted_spans)
                 proto_req = urllib.request.Request(
-                    endpoint, data=proto_body,
-                    headers={"Content-Type": "application/x-protobuf", "x-project-name": "orchestrar"},
-                    method="POST"
+                    endpoint,
+                    data=proto_body,
+                    headers={
+                        "Content-Type": "application/x-protobuf",
+                        "x-project-name": "orchestrar",
+                    },
+                    method="POST",
                 )
                 with opener.open(proto_req, timeout=timeout) as proto_resp:
-                    code_val = proto_resp.status if isinstance(getattr(proto_resp, "status", None), int) else 200
+                    code_val = (
+                        proto_resp.status
+                        if isinstance(getattr(proto_resp, "status", None), int)
+                        else 200
+                    )
                     ok = 200 <= code_val < 300
-                    emit_telemetry("phoenix_otlp_export", {"count": len(spans), "status_code": code_val, "format": "protobuf"}, status="ok" if ok else "error")
+                    emit_telemetry(
+                        "phoenix_otlp_export",
+                        {
+                            "count": len(spans),
+                            "status_code": code_val,
+                            "format": "protobuf",
+                        },
+                        status="ok" if ok else "error",
+                    )
                     return ok
             raise
     except Exception as err:
-        emit_telemetry("phoenix_otlp_export_failed", {"endpoint": endpoint, "error_type": err.__class__.__name__}, status="error")
+        emit_telemetry(
+            "phoenix_otlp_export_failed",
+            {"endpoint": endpoint, "error_type": err.__class__.__name__},
+            status="error",
+        )
         sys.stderr.write(f"[phoenix] export error: {err.__class__.__name__}\n")
         return False
 
@@ -241,17 +307,27 @@ def launch_phoenix_server(port: int = 6006, db_path: Optional[str] = None) -> in
     try:
         import phoenix as px
     except ImportError:
-        emit_telemetry("phoenix_server_unavailable", {"error_type": "ImportError"}, status="error")
+        emit_telemetry(
+            "phoenix_server_unavailable", {"error_type": "ImportError"}, status="error"
+        )
         sys.stderr.write("Arize Phoenix not installed. Run 'make phoenix-install'\n")
         return 1
     try:
         database_url = os.environ.get("PHOENIX_SQL_DATABASE_URL")
         if not database_url:
-            target = Path(db_path or os.environ.get("PHOENIX_DB_PATH") or (Path.home() / ".agents/run/phoenix.db"))
+            target = Path(
+                db_path
+                or os.environ.get("PHOENIX_DB_PATH")
+                or (Path.home() / ".agents/run/phoenix.db")
+            )
             target.parent.mkdir(parents=True, exist_ok=True)
             database_url = f"sqlite:///{target}"
             os.environ["PHOENIX_SQL_DATABASE_URL"] = database_url
-        emit_telemetry("phoenix_server_start", {"port": port, "database_url": database_url}, status="ok")
+        emit_telemetry(
+            "phoenix_server_start",
+            {"port": port, "database_url": database_url},
+            status="ok",
+        )
         px.launch_app(port=port, use_temp_dir=False)
         while True:
             time.sleep(1)
@@ -259,17 +335,47 @@ def launch_phoenix_server(port: int = 6006, db_path: Optional[str] = None) -> in
         emit_telemetry("phoenix_server_stop", {"reason": "interrupted"}, status="ok")
         return 0
     except Exception as err:
-        emit_telemetry("phoenix_server_failed", {"error_type": err.__class__.__name__}, status="error")
+        emit_telemetry(
+            "phoenix_server_failed",
+            {"error_type": err.__class__.__name__},
+            status="error",
+        )
         sys.stderr.write(f"[phoenix] server failed: {err.__class__.__name__}\n")
         return 1
 
 
-def run_daemon_loop(exporter: Any, interval: float, batch_size: int) -> int:
+def run_daemon_loop(
+    exporter: Any,
+    interval: float,
+    batch_size: int,
+    reconcile_interval: float = RECONCILE_INTERVAL_SECONDS,
+) -> int:
     """Execute daemon loop draining telemetry at fixed interval."""
-    emit_telemetry("phoenix_daemon_start", {"interval": interval, "endpoint": exporter.endpoint}, status="ok")
+    emit_telemetry(
+        "phoenix_daemon_start",
+        {"interval": interval, "endpoint": exporter.endpoint},
+        status="ok",
+    )
+    last_reconcile = time.monotonic()
     try:
         while True:
             exporter.drain_telemetry(batch_size=batch_size)
+            if (
+                reconcile_interval >= 0
+                and (time.monotonic() - last_reconcile) >= reconcile_interval
+            ):
+                last_reconcile = time.monotonic()
+                try:
+                    exporter.reconcile_spans()
+                except Exception as err:
+                    emit_telemetry(
+                        "phoenix_span_reconcile_failed",
+                        {"error_type": err.__class__.__name__},
+                        status="warn",
+                    )
+                    sys.stderr.write(
+                        f"[phoenix] span reconcile failed: {err.__class__.__name__}\n"
+                    )
             time.sleep(interval)
     except KeyboardInterrupt:
         emit_telemetry("phoenix_daemon_stop", {"reason": "interrupted"}, status="ok")
