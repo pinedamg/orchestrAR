@@ -205,6 +205,14 @@ class TestOrchestrarIdentityAndHardening(unittest.TestCase):
                     cors_header = resp.headers.get("Access-Control-Allow-Origin")
                     self.assertNotEqual(cors_header, "*")
                     self.assertNotEqual(cors_header, "http://evil.com")
+                req_auth1 = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/state",
+                    headers={"Origin": "http://127.0.0.1:8765"},
+                )
+                req_auth2 = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/state",
+                    headers={"Origin": "http://localhost:8765"},
+                )
                 with opener.open(req_auth1) as resp:
                     self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), "http://127.0.0.1:8765")
                 with opener.open(req_auth2) as resp:

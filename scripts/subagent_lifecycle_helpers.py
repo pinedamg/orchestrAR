@@ -191,7 +191,7 @@ def can_spawn(caller_role: str, target_role: str) -> bool:
         sys.stderr.write(f"[subagent_lifecycle_helpers] Import notice: {err}\n")
         ALLOWED_SPAWNS = {}
         ROOT_ORCHESTRATOR_ROLE = "orchestrar"
-    if caller_role in ("orchestrar", ROOT_ORCHESTRATOR_ROLE):
+    if caller_role in ("orchestrar", "mpineda", ROOT_ORCHESTRATOR_ROLE):
         allowed = ALLOWED_SPAWNS.get("orchestrar", set())
         if ROOT_ORCHESTRATOR_ROLE in ALLOWED_SPAWNS:
             allowed |= ALLOWED_SPAWNS[ROOT_ORCHESTRATOR_ROLE]

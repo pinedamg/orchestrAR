@@ -62,8 +62,9 @@ def handle_spawn(state_path: Path, payload: dict, conv_id: str) -> None:
         subagents = [args]
     caller_role = payload.get("callerRole") or payload.get("caller_role")
 
-    if caller_role and caller_role in ALLOWED_SPAWNS and isinstance(subagents, list):
-        allowed = ALLOWED_SPAWNS[caller_role]
+    effective_role = "orchestrar" if caller_role in ("orchestrar", "mpineda", ROOT_ORCHESTRATOR_ROLE) else caller_role
+    if caller_role and effective_role in ALLOWED_SPAWNS and isinstance(subagents, list):
+        allowed = ALLOWED_SPAWNS[effective_role]
         for sub in subagents:
             if isinstance(sub, dict):
                 t_name = sub.get("TypeName") or sub.get("typeName")

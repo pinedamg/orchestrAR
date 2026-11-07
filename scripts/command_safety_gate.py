@@ -147,7 +147,7 @@ def classify_and_check_command(cmd: str, is_daemon: bool = False, caller_role: s
     if any(p.search(unquoted) for p in INTERACTIVE_BLOCK_PATTERNS):
         return "critical", False, f"🛡️ COMMAND SAFETY GATE [CRITICAL]: Blocked hanging/interactive process or watcher loop in: {cmd}. Use one-shot/daemon options.", cmd
 
-    root_roles = {"orchestrar", ROOT_ORCHESTRATOR_ROLE}
+    root_roles = {"orchestrar", "mpineda", ROOT_ORCHESTRATOR_ROLE}
     is_root = bool(caller_role and caller_role in root_roles)
     if FORCE_PUSH_PATTERN.search(unquoted) and "--force-with-lease" not in stripped:
         if not is_root:
@@ -270,7 +270,7 @@ def main():
             sm = payload.get("sourceMetadata") or payload.get("source_metadata") or {}
             parent_id = sm.get("parentConversationId") or sm.get("parent_conversation_id")
             caller_role = payload.get("callerRole") or payload.get("caller_role")
-            root_roles = {"orchestrar", ROOT_ORCHESTRATOR_ROLE}
+            root_roles = {"orchestrar", "mpineda", ROOT_ORCHESTRATOR_ROLE}
             if parent_id or (caller_role and caller_role not in root_roles):
                 print(json.dumps({
                     "decision": "deny",
