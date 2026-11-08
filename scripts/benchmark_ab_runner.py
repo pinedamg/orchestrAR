@@ -161,7 +161,7 @@ class BenchmarkABRunner:
 
     def render_markdown_matrix(self, benchmark_data: Dict[str, Any]) -> str:
         """Formats clean Markdown evaluation matrix."""
-        roles = benchmark_data.get("roles", ["mpineda", "orchestrar"])
+        roles = benchmark_data.get("roles", ["baseline", "orchestrar"])
         r_base, r_cand = (roles[0] if len(roles) > 0 else "baseline"), (roles[1] if len(roles) > 1 else "candidate")
         metrics, deltas = benchmark_data.get("metrics", {}), benchmark_data.get("deltas", {})
         m_base, m_cand = metrics.get(r_base, {}), metrics.get(r_cand, {})
@@ -187,7 +187,7 @@ class BenchmarkABRunner:
             lines.append(f"| {name} | {val_b} | {val_c} | {d_pct} | {badge} |")
         return "\n".join(lines)
 
-    def run_all(self, roles: Sequence[str] = ("mpineda", "orchestrar")) -> Dict[str, Any]:
+    def run_all(self, roles: Sequence[str] = ("baseline", "orchestrar")) -> Dict[str, Any]:
         """Runs iterations for each role, computes metrics, deltas, and markdown table."""
         all_metrics, all_raw = {}, {}
         for role in roles:
@@ -203,7 +203,7 @@ class BenchmarkABRunner:
                 role_results["s6_trace_harvest"].append(self.run_scenario_s6_trace_harvest(role))
             all_raw[role] = role_results
             all_metrics[role] = self.compute_metrics(role_results)
-        base_role = roles[0] if len(roles) > 0 else "mpineda"
+        base_role = roles[0] if len(roles) > 0 else "baseline"
         cand_role = roles[1] if len(roles) > 1 else roles[0]
         deltas = self.compute_deltas(all_metrics.get(base_role, {}), all_metrics.get(cand_role, {}))
         data = {"roles": list(roles), "metrics": all_metrics, "deltas": deltas, "raw_results": all_raw}
@@ -212,7 +212,7 @@ class BenchmarkABRunner:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Automated A/B Benchmark Runner (mpineda vs orchestrar)")
+    parser = argparse.ArgumentParser(description="Automated A/B Benchmark Runner (Layer 1: Harness & Gates)")
     parser.add_argument("--iterations", type=int, default=5, help="Number of benchmark iterations")
     parser.add_argument("--workspace-dir", type=str, default=None, help="Workspace directory for benchmarks")
     parser.add_argument("--format", type=str, choices=["text", "json", "markdown"], default="text", help="Output format")
@@ -220,7 +220,7 @@ def main() -> int:
     parser.add_argument("--quiet", action="store_true", help="Suppress progress output")
     args = parser.parse_args()
     runner = BenchmarkABRunner(iterations=args.iterations, workspace_dir=args.workspace_dir, quiet=args.quiet)
-    results = runner.run_all(roles=("mpineda", "orchestrar"))
+    results = runner.run_all(roles=("baseline", "orchestrar"))
     formatted_out = results["matrix_md"] if args.format in ("text", "markdown") else json.dumps(results, indent=2)
     if args.output:
         out_path = Path(args.output)

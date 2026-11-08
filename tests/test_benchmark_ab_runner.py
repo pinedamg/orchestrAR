@@ -213,9 +213,9 @@ class TestBenchmarkABRunner(unittest.TestCase):
         """Test Markdown table formatting contains scenarios, metrics, deltas, and badges."""
         runner = BenchmarkABRunner()
         benchmark_data = {
-            "roles": ["mpineda", "orchestrar"],
+            "roles": ["baseline", "orchestrar"],
             "metrics": {
-                "mpineda": {
+                "baseline": {
                     "latency_p50": 50.0,
                     "latency_p90": 60.0,
                     "rejection_accuracy": 100.0,
@@ -254,13 +254,13 @@ class TestBenchmarkABRunner(unittest.TestCase):
         runner = BenchmarkABRunner(
             iterations=1, workspace_dir=str(self.workspace_dir), quiet=True
         )
-        results = runner.run_all(roles=("mpineda", "orchestrar"))
+        results = runner.run_all(roles=("baseline", "orchestrar"))
         self.assertIsInstance(results, dict)
         self.assertIn("roles", results)
         self.assertIn("metrics", results)
         self.assertIn("deltas", results)
         self.assertIn("matrix_md", results)
-        self.assertIn("mpineda", results["metrics"])
+        self.assertIn("baseline", results["metrics"])
         self.assertIn("orchestrar", results["metrics"])
 
     def test_cli_entrypoint(self):

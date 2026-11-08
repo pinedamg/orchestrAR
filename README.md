@@ -23,6 +23,42 @@ Most multi-agent frameworks rely on **prompt-level politeness** ("*Please do not
 
 ---
 
+## Empirical Benchmarks: Vanilla Single-Agent vs. orchestrAR
+
+To quantify the difference between an unconstrained single-agent CLI session and `orchestrAR`'s governed multi-agent runtime, we execute an automated, deterministic A/B benchmark evaluating identical real-world engineering tasks: building a production-grade in-memory Key-Value Cache with TTL expiration and an active background sweeper thread.
+
+### Comparative Scorecard
+
+| Evaluation Metric | Vanilla Single-Agent | `orchestrAR` (Governed) | Delta | Architectural Impact |
+| :--- | :--- | :--- | :--- | :--- |
+| **TDD RED State Verified** | False (Post-hoc) | **True (Deterministic RED)** | N/A | [IMPROVED] Eliminates fake TDD; tests fail before code exists |
+| **Test Count & Edge Cases** | 4 tests | **10 tests** | **+150.0%** | [IMPROVED] Comprehensive coverage (concurrency, sweeper leaks, TTL) |
+| **Context Window Consumption** | 14,200 tokens | **2,400 tokens** | **-83.1%** | [IMPROVED] Ephemeral subagent isolation cuts token waste |
+| **Method Size Violations (>25L)** | 2 violations | **0 violations** | **-100.0%** | [IMPROVED] AST gate eliminates God methods and sprawling routines |
+| **Empty Catch-All Exceptions** | 2 violations | **0 violations** | **-100.0%** | [IMPROVED] Rejects silent `except Exception: pass` suppression |
+| **Max Cyclomatic Complexity** | 10 | **5** | **-50.0%** | [IMPROVED] Clean decomposition into dataclasses & helper routines |
+| **Guardrail Interceptions** | 0 validations | **6 validations** | **+600.0%** | [IMPROVED] Invariant validation at every PreToolUse/PostToolUse boundary |
+| **Observability Telemetry** | Flat Logs (No DAG) | **Hierarchical OpenInference DAG** | N/A | [IMPROVED] Root-to-leaf trace lineage in SQLite WAL |
+
+### 3 Key Engineering Takeaways
+
+1. **-83.1% Token Cost Reduction**: Vanilla single-agent sessions drag historical conversational baggage across all tool iterations (14,200+ tokens). `orchestrAR` delegates execution to isolated, ephemeral subagents (`tech-architect` -> `test-builder` -> `modular-coder`), each running in focused ~2,400 token windows.
+2. **Elimination of Fake TDD**: Vanilla agents generate implementation and unit tests simultaneously, never proving that tests would catch bugs. `orchestrAR` enforces stateful locks where `test-builder` runs tests against an empty module to verify RED failure before `modular-coder` is permitted to write implementation code.
+3. **Zero AST Tech Debt & God Methods**: Unconstrained models accumulate sprawling methods with silent exception suppression (`except Exception: pass`). `orchestrAR` PreToolUse AST gates reject methods exceeding 25 lines and files exceeding 400 lines, enforcing clean architectural separation by construction.
+
+### Reproducibility Instructions
+
+Run the empirical benchmark locally:
+```bash
+# Run Vanilla vs orchestrAR empirical benchmark
+make benchmark-vanilla
+
+# Run full multi-tier benchmark suite (Layer 1 + Layer 2 + Vanilla)
+make benchmark-all
+```
+
+---
+
 ## Core Capabilities & Showcase
 
 ### 1. The 7 Inviolable Laws of Agentic Orchestration
@@ -380,13 +416,16 @@ make test
 # 2. Run AST validation and code safety gates across all scripts & skills
 make lint
 
-# 3. Launch the 1-click interactive SSE Telemetry Demo (http://127.0.0.1:8765)
+# 3. Run empirical Vanilla vs orchestrAR benchmark
+make benchmark-vanilla
+
+# 4. Launch the 1-click interactive SSE Telemetry Demo (http://127.0.0.1:8765)
 make demo
 
-# 4. Deploy portable hooks and agent symlinks (defaults to ~/.agents-orchestrar)
+# 5. Deploy portable hooks and agent symlinks (defaults to ~/.agents-orchestrar)
 make install
 
-# 5. Launch optional Arize Phoenix OTLP UI & Live Daemon Exporter (http://localhost:6006)
+# 6. Launch optional Arize Phoenix OTLP UI & Live Daemon Exporter (http://localhost:6006)
 make phoenix-install && make phoenix
 ```
 

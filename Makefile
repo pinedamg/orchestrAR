@@ -6,13 +6,16 @@ PHOENIX_PORT ?= 6006
 PHOENIX_DB ?= $(HOME)/.agents/run/phoenix.db
 STATE_DB ?= $(HOME)/.agents/run/harness.db
 
-.PHONY: help test test-full benchmark-ab lint install sync status diff clean hooks-install db-vacuum dashboard demo phoenix phoenix-stop phoenix-install phoenix-start phoenix-sync phoenix-resync
+.PHONY: help test test-full benchmark-ab benchmark-e2e benchmark-vanilla benchmark-all lint install sync status diff clean hooks-install db-vacuum dashboard demo phoenix phoenix-stop phoenix-install phoenix-start phoenix-sync phoenix-resync
 
 help:
 	@echo "orchestrar commands:"
 	@echo "  make test             Run deterministic 0-token test suite (<1s, 0 tokens)"
 	@echo "  make test-full        Run all unit tests and state contract validations"
-	@echo "  make benchmark-ab     Run automated A/B benchmark runner (mpineda vs orchestrar)"
+	@echo "  make benchmark-ab     Run Layer 1 Harness & Gates benchmark runner"
+	@echo "  make benchmark-e2e    Run Layer 2 LLM Code Quality & Deliverable benchmark"
+	@echo "  make benchmark-vanilla Run empirical benchmark (Vanilla Single-Agent vs orchestrAR)"
+	@echo "  make benchmark-all    Run all three benchmark suites"
 	@echo "  make lint             Run AST check and code safety gates"
 	@echo "  make dashboard        Launch 0-token live web control panel (http://127.0.0.1:8765)"
 	@echo "  make demo             Launch 1-click interactive demo with pre-seeded multi-tier traces"
@@ -39,8 +42,19 @@ test-full: test
 	@$(PYTHON) -m unittest discover -s scripts -p "test_*.py"
 
 benchmark-ab:
-	@echo "==> Running automated A/B benchmark runner (mpineda vs orchestrar)..."
+	@echo "==> Running automated A/B benchmark runner (Layer 1: Harness & Gates)..."
 	@$(PYTHON) scripts/benchmark_ab_runner.py --iterations 5
+
+benchmark-e2e:
+	@echo "==> Running E2E Layer 2 benchmark (LLM Code Quality)..."
+	@$(PYTHON) scripts/benchmark_e2e_layer2.py --cleanup
+
+benchmark-vanilla:
+	@echo "==> Running empirical benchmark (Vanilla Single-Agent vs orchestrAR)..."
+	@$(PYTHON) scripts/benchmark_vanilla_vs_orchestrar.py --cleanup
+
+benchmark-all: benchmark-ab benchmark-e2e benchmark-vanilla
+	@echo "==> All benchmark suites completed successfully." 
 
 lint:
 	@echo "==> Running AST validation and code safety gates..."
