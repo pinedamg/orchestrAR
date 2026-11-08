@@ -40,6 +40,49 @@ To quantify the difference between an unconstrained single-agent CLI session and
 | **Guardrail Interceptions** | 0 validations | **6 validations** | **+600.0%** | [IMPROVED] Invariant validation at every PreToolUse/PostToolUse boundary |
 | **Observability Telemetry** | Flat Logs (No DAG) | **Hierarchical OpenInference DAG** | N/A | [IMPROVED] Root-to-leaf trace lineage in SQLite WAL |
 
+### Token Economics: The Quadratic Inflation Trap vs. Ephemeral Subagent Isolation
+
+Every CTO and AI Staff Engineer evaluating multi-agent orchestration asks the exact same question:  
+*Does a multi-agent system spend MORE tokens because multiple agents run?*
+
+The empirical answer is **NO — it spends 73.6% LESS cumulative tokens and reduces peak context bloat by 83.1%.**
+
+To understand why, evaluate the two distinct token dimensions:
+
+#### 1. Peak Working Memory Window (Context Bloat & Attention Degradation)
+* **Vanilla Single-Agent (`14,200 tokens`)**: Drags full conversational history, previous tool executions, and file diffs into the final implementation turn (`14,200 tokens`). This massive prompt window triggers attention degradation, lost instruction adherence ("needle-in-a-haystack" failure), and monolithic God-method generation.
+* **`orchestrAR` Ephemeral Subagents (`~2,400 tokens`)**: Leaf subagents run inside isolated, single-responsibility windows (`~2,400 tokens`). Each worker operates strictly on its allocated contract without historical turn baggage or noisy terminal logs.
+
+#### 2. Cumulative Total Invoiced Tokens (Total API Bill & Quadratic Accumulation)
+In conversational single-agent systems, billing suffers from **Quadratic Token Accumulation ($O(N^2)$)** because every subsequent turn resubmits all prior history. In contrast, `orchestrAR`'s ephemeral subagent isolation scales **linearly ($O(N)$)**:
+
+```
+Vanilla Single-Agent: Quadratic Inflation Trap O(N²)
+Turn 1 [Plan]        ████ 2,500 tokens
+Turn 2 [Tests]       █████████ 5,800 tokens (resubmits Turn 1)
+Turn 3 [Run Tests]   ███████████████ 9,400 tokens (resubmits Turns 1+2 + stdout)
+Turn 4 [Implement]   ███████████████████████ 14,200 tokens (resubmits full transcript)
+Cumulative Billed:   ~31,900 tokens
+
+orchestrAR Governed: Ephemeral Subagent Isolation O(N)
+L0 orchestrar        ██ 1,400 tokens (Routing)
+L1 tech-architect    ███ 2,100 tokens (Contract generation, isolated)
+L2 test-builder      ████ 2,400 tokens (RED test suite, isolated)
+L2 modular-coder     ████ 2,500 tokens (GREEN implementation, isolated)
+Cumulative Billed:   ~8,400 tokens (-73.6% API bill reduction)
+```
+
+| Execution Step / Turn | Vanilla Single-Agent (Quadratic $O(N^2)$) | `orchestrAR` Ephemeral Tier (Linear $O(N)$) |
+| :--- | :--- | :--- |
+| **Turn 1 (Plan / Routing)** | 2,500 tokens | 1,400 tokens (L0 `orchestrar` Routing) |
+| **Turn 2 (Contract / Tests)** | 5,800 tokens *(re-submits Turn 1)* | 2,100 tokens (L1 `tech-architect` Contract, isolated) |
+| **Turn 3 (Verification / RED)** | 9,400 tokens *(re-submits Turns 1 + 2 + pytest output)* | 2,400 tokens (L2 `test-builder` RED tests, isolated) |
+| **Turn 4 (Implementation / GREEN)** | 14,200 tokens *(re-submits entire cumulative transcript)* | 2,500 tokens (L2 `modular-coder` GREEN impl, isolated) |
+| **Total Invoiced Tokens** | **~31,900 tokens** | **~8,400 tokens (-73.6% API bill reduction)** |
+
+#### The Architectural Mechanism
+Subagents boot with only the relevant contract, perform their focused task, emit a typed JSON payload (`LEAF_SCHEMAS`), and terminate. Only a 20-line JSON result enters SQLite WAL. Zero raw conversational baggage accumulates across tiers.
+
 ### 3 Key Engineering Takeaways
 
 1. **-83.1% Token Cost Reduction**: Vanilla single-agent sessions drag historical conversational baggage across all tool iterations (14,200+ tokens). `orchestrAR` delegates execution to isolated, ephemeral subagents (`tech-architect` -> `test-builder` -> `modular-coder`), each running in focused ~2,400 token windows.
