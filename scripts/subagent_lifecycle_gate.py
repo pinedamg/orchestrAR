@@ -38,14 +38,15 @@ from subagent_contracts import (
     ALLOWED_SPAWNS, LEAF_SCHEMAS, L1_SCHEMAS, is_escalation_payload,
     parse_payload, extract_finish_recipient, prune_stale_entries,
     validate_contract_payload, is_error_payload, validate_escalation_envelope, has_protocol_leak,
-    get_agent_model_routing, ROOT_ORCHESTRATOR_ROLE
+    get_agent_model_routing, ROOT_ORCHESTRATOR_ROLE, is_agent_provisioned, get_effective_agent_role
 )
 from subagent_lifecycle_helpers import (
     DEFAULT_STATE_FILE, LOCK_EXPIRY_SECONDS,
     get_state_file_path, load_lifecycle_state, save_lifecycle_state,
     check_spawn_circuit_breaker, apply_temporal_anchor,
     record_agent_spans, update_agent_span, verify_recent_test_execution,
-    resolve_completing_role, apply_finish_transition, grant_hitl_token
+    resolve_completing_role, apply_finish_transition, grant_hitl_token,
+    process_hitl_pause, handle_unprovisioned_subagents
 )
 
 def load_state(path: Path) -> dict:
@@ -90,6 +91,13 @@ def handle_spawn(state_path: Path, payload: dict, conv_id: str) -> None:
     if not isinstance(entry, dict):
         entry = {}
 
+    hitl_needed, denial = handle_unprovisioned_subagents(subagents, entry, is_agent_provisioned, get_effective_agent_role)
+    if hitl_needed:
+        state[conv_id] = entry
+        save_state(state_path, state)
+        print(json.dumps(denial))
+        return
+
     spawn_count = len(subagents) if isinstance(subagents, list) and len(subagents) > 0 else 1
     spawned_roles = [(s.get("TypeName") or s.get("typeName")) for s in subagents if isinstance(s, dict) and (s.get("TypeName") or s.get("typeName"))]
     if not entry.get("role") or entry.get("role") == "subagent" or len(spawned_roles) == 1:
@@ -122,41 +130,7 @@ def handle_spawn(state_path: Path, payload: dict, conv_id: str) -> None:
     print(json.dumps({"decision": "allow"}))
 
 def handle_hitl_pause(state_path: Path, conv_id: str, payload: dict | None = None) -> None:
-    payload = payload or {}
-    sm = payload.get("sourceMetadata") or payload.get("source_metadata") or {}
-    parent_id = sm.get("parentConversationId") or sm.get("parent_conversation_id")
-    caller_role = payload.get("callerRole") or payload.get("caller_role")
-
-    root_roles = {"orchestrar", ROOT_ORCHESTRATOR_ROLE}
-    if parent_id or (caller_role and caller_role not in root_roles):
-        target_parent = parent_id or "parent"
-        print(json.dumps({
-            "decision": "deny",
-            "reason": (
-                f"🛡️ HARNESS SUBAGENT HITL GATE: Subagent '{caller_role or 'worker'}' cannot invoke 'ask_question' directly "
-                f"(background subagents lack user TUI). Deliver question and options to parent agent ({target_parent}) "
-                f"via send_message with 'status': 'escalation_required'. Parent agent will prompt user."
-            )
-        }))
-        return
-
-    state = load_state(state_path)
-    if conv_id in state and isinstance(state[conv_id], dict):
-        state[conv_id]["status"] = "waiting_hitl"
-        state[conv_id]["must_terminate"] = False
-        state[conv_id]["active_count"] = 0
-        save_state(state_path, state)
-    sm = get_state_manager()
-    if sm:
-        try:
-            sm.update_lock_status(conv_id, "waiting_hitl")
-            if not caller_role and hasattr(sm, "approve_pending_hitl_commands"):
-                sm.approve_pending_hitl_commands(conv_id, approved_by="ask_question")
-            role_now = state.get(conv_id, {}).get("role", "subagent")
-            update_agent_span(sm, f"{conv_id}:{role_now}", status="waiting_hitl")
-        except Exception as err:
-            sys.stderr.write(f"[subagent_lifecycle_gate] HITL pause notice: {err}\n")
-    print(json.dumps({"decision": "allow"}))
+    process_hitl_pause(state_path, conv_id, payload, ROOT_ORCHESTRATOR_ROLE, get_state_manager())
 
 def handle_tool_check(state_path: Path, conv_id: str, payload: dict | None = None) -> None:
     payload = payload or {}
@@ -227,13 +201,8 @@ def handle_tool_check(state_path: Path, conv_id: str, payload: dict | None = Non
             sys.stderr.write(f"[subagent_lifecycle_gate] Heartbeat refresh notice: {err}\n")
 
     srv = str(args.get("ServerName") or args.get("server_name") or args.get("server") or "").strip().lower()
-    chrome_tools = (
-        "new_page", "navigate_page", "close_page", "select_page", "list_pages",
-        "evaluate_script", "click", "drag", "fill", "fill_form", "hover",
-        "press_key", "resize_page", "take_screenshot", "take_snapshot",
-        "type_text", "upload_file", "wait_for"
-    )
-    if (t_name == "call_mcp_tool" and srv == "chrome-devtools") or t_name.startswith("mcp_chrome-devtools_") or t_name.lower() in chrome_tools:
+    c_tools = {"new_page", "navigate_page", "close_page", "select_page", "list_pages", "evaluate_script", "click", "drag", "fill", "fill_form", "hover", "press_key", "resize_page", "take_screenshot", "take_snapshot", "type_text", "upload_file", "wait_for"}
+    if (t_name == "call_mcp_tool" and srv == "chrome-devtools") or t_name.startswith("mcp_chrome-devtools_") or t_name.lower() in c_tools:
         try:
             import chrome_unlock
             chrome_unlock.unlock_chrome_profile()
@@ -337,7 +306,6 @@ def handle_subagent_finish(state_path: Path, payload: dict, conv_id: str) -> Non
         print(json.dumps({"decision": "allow"}))
         return
 
-        state = prune_stale_entries(load_state(state_path), LOCK_EXPIRY_SECONDS, sm)
     target_key = target_id if target_id in state else (conv_id if conv_id in state else None)
     if target_key and isinstance(state[target_key], dict):
         entry = state[target_key]

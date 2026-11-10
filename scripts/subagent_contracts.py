@@ -15,6 +15,35 @@ ALLOWED_SPAWNS = {
 if ROOT_ORCHESTRATOR_ROLE not in ALLOWED_SPAWNS:
     ALLOWED_SPAWNS[ROOT_ORCHESTRATOR_ROLE] = set(ALLOWED_SPAWNS["orchestrar"])
 
+AGENT_FALLBACK_MAP = {
+    "qa-auditor": "code-engineer",
+    "dynamic-tester": "modular-coder",
+    "health-auditor": "code-engineer",
+    "risk-evaluator": "tech-architect",
+}
+RUNTIME_PROVISIONED_AGENTS = {
+    "orchestrar",
+    "code-engineer",
+    "modular-coder",
+    "product-lead",
+    "requirements-analyst",
+    "schema-designer",
+    "sre-operator",
+    "tech-architect",
+    "tech-researcher",
+    "test-builder",
+}
+
+
+def is_agent_provisioned(role: str) -> bool:
+    return role in RUNTIME_PROVISIONED_AGENTS
+
+
+def get_effective_agent_role(role: str) -> str:
+    if role in RUNTIME_PROVISIONED_AGENTS:
+        return role
+    return AGENT_FALLBACK_MAP.get(role, role)
+
 LEAF_SCHEMAS = {
     "modular-coder": ["test_status", "files_modified", "files_created", "line_counts"],
     "test-builder": ["test_file", "test_status", "expected_failure_reason"],

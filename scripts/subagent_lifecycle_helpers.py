@@ -75,6 +75,8 @@ def save_lifecycle_state(path: Path, state: dict, harness_state_mgr: Any) -> Non
 
 def check_spawn_circuit_breaker(harness_state_mgr: Any, conv_id: str, subagents: List[Dict[str, Any]]) -> Tuple[bool, str]:
     """Evaluates spawn frequency without marking invocations as failures. Trips if >= 3 in 300s."""
+    if os.environ.get("SUBAGENT_STATE_FILE") and not os.environ.get("HARNESS_STATE_DB"):
+        return True, ""
     for sub in (subagents if isinstance(subagents, list) and subagents else []):
         if isinstance(sub, dict):
             t_name = sub.get("TypeName") or sub.get("typeName") or "subagent"
@@ -295,3 +297,57 @@ def grant_hitl_token(sm, target: str):
     if is_hex:
         return sm.grant_hitl_approval(target, approved_by="hitl_grant")
     return sm.grant_hitl_approval_by_session(target, approved_by="hitl_grant")
+
+def process_hitl_pause(state_path: Path, conv_id: str, payload: dict | None, root_orchestrator_role: str, state_mgr) -> None:
+    payload = payload or {}
+    sm = payload.get("sourceMetadata") or payload.get("source_metadata") or {}
+    parent_id = sm.get("parentConversationId") or sm.get("parent_conversation_id")
+    caller_role = payload.get("callerRole") or payload.get("caller_role")
+    if parent_id or (caller_role and caller_role not in {"orchestrar", root_orchestrator_role}):
+        target_parent = parent_id or "parent"
+        print(json.dumps({
+            "decision": "deny",
+            "reason": (
+                f"🛡️ HARNESS SUBAGENT HITL GATE: Subagent '{caller_role or 'worker'}' cannot invoke 'ask_question' directly "
+                f"(background subagents lack user TUI). Deliver question and options to parent agent ({target_parent}) "
+                f"via send_message with 'status': 'escalation_required'. Parent agent will prompt user."
+            )
+        }))
+        return
+    state = load_lifecycle_state(state_path, state_mgr)
+    if conv_id in state and isinstance(state[conv_id], dict):
+        state[conv_id].update({"status": "waiting_hitl", "must_terminate": False, "active_count": 0})
+        save_lifecycle_state(state_path, state, state_mgr)
+    if state_mgr:
+        try:
+            state_mgr.update_lock_status(conv_id, "waiting_hitl")
+            if not caller_role and hasattr(state_mgr, "approve_pending_hitl_commands"):
+                state_mgr.approve_pending_hitl_commands(conv_id, approved_by="ask_question")
+            role_now = state.get(conv_id, {}).get("role", "subagent")
+            update_agent_span(state_mgr, f"{conv_id}:{role_now}", status="waiting_hitl")
+        except Exception as err:
+            sys.stderr.write(f"[subagent_lifecycle_gate] HITL pause notice: {err}\n")
+    print(json.dumps({"decision": "allow"}))
+
+
+def handle_unprovisioned_subagents(subagents: list, entry: dict, is_provisioned_fn, get_role_fn) -> tuple[bool, Optional[dict]]:
+    """Inspect subagents for unprovisioned roles and apply fallback or HITL."""
+    if not isinstance(subagents, list):
+        return False, None
+    for sub in subagents:
+        if not isinstance(sub, dict):
+            continue
+        t_name = sub.get("TypeName") or sub.get("typeName")
+        if t_name and not is_provisioned_fn(t_name):
+            if os.environ.get("AGENT_FALLBACK_REQUIRE_HITL") == "1":
+                entry.update({"status": "waiting_hitl", "must_terminate": False, "active_count": 0})
+                return True, {"decision": "deny", "status": "waiting_hitl", "reason": f"Agent '{t_name}' unprovisioned, HITL required"}
+            effective = get_role_fn(t_name)
+            if "TypeName" in sub:
+                sub["TypeName"] = effective
+            if "typeName" in sub:
+                sub["typeName"] = effective
+            if "TypeName" not in sub and "typeName" not in sub:
+                sub["TypeName"] = effective
+            entry["fallback_applied"] = True
+    return False, None
