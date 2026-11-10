@@ -134,6 +134,19 @@ def handle_hitl_pause(state_path: Path, conv_id: str, payload: dict | None = Non
 
 def handle_tool_check(state_path: Path, conv_id: str, payload: dict | None = None) -> None:
     payload = payload or {}
+    sm = get_state_manager()
+    if sm and conv_id:
+        try:
+            conn = sm.get_connection()
+            try:
+                row = conn.execute("SELECT status FROM subagent_locks WHERE conversation_id = ?;", (conv_id,)).fetchone()
+                if row and row["status"] == "hitl_blocked":
+                    print(json.dumps({"decision": "deny", "reason": "🛡️ HARNESS HITL GATE: Subagent is 'hitl_blocked'. Question was skipped by operator."}))
+                    return
+            finally:
+                conn.close()
+        except Exception as err:
+            sys.stderr.write(f"[subagent_lifecycle_gate] HITL check: {err}\n")
     tc = payload.get("toolCall") or payload.get("tool_call") or {}
     t_name = tc.get("name") or payload.get("tool_name") or payload.get("name") or ""
     if ':' in t_name or '/' in t_name:
@@ -158,7 +171,7 @@ def handle_tool_check(state_path: Path, conv_id: str, payload: dict | None = Non
     sm = get_state_manager()
     if entry and isinstance(entry, dict):
         ts = entry.get("timestamp", 0)
-        if now - ts > LOCK_EXPIRY_SECONDS or entry.get("status") == "waiting_hitl":
+        if (now - ts > LOCK_EXPIRY_SECONDS) and (entry.get("status") not in ("waiting_hitl", "hitl_blocked")):
             entry["must_terminate"] = False
             entry["active_count"] = 0
             state.pop(conv_id, None)

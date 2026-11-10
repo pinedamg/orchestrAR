@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 """Harness State Manager (SQLite WAL Edition) - Industrial Agent State Persistence, Checkpointing, Lifecycle Auditing."""
-import json
-import os
-import sqlite3
-import sys
-import time
+import json, os, sqlite3, sys, time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -12,12 +8,8 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from agent_span_lifecycle import (  # noqa: E402
-    STALE_MAX_AGE_HOURS,
-    backfill_terminal_durations,
-    compute_final_duration,
-    finalize_stale_spans,
-)
+from agent_span_lifecycle import (STALE_MAX_AGE_HOURS, backfill_terminal_durations, compute_final_duration, finalize_stale_spans)  # noqa: E402
+from hitl_state import HITLStateManager  # noqa: E402
 
 DEFAULT_DB_PATH = Path.home() / ".agents/run/harness.db"
 
@@ -30,6 +22,7 @@ class HarnessStateManager:
         self.db_path = Path(db_path) if db_path else (Path(env_db) if env_db else DEFAULT_DB_PATH)
         self._ensure_db_dir()
         self._init_db()
+        self.hitl = HITLStateManager(self.db_path)
 
     def _ensure_db_dir(self) -> None:
         try:
@@ -72,12 +65,10 @@ class HarnessStateManager:
     def _seed_error_patterns(self, conn: sqlite3.Connection) -> None:
         try:
             row = conn.execute("SELECT COUNT(*) FROM error_patterns;").fetchone()
-            if row and row[0] > 0:
-                return
+            if row and row[0] > 0: return
             candidates = [Path(__file__).resolve().parent.parent / "memory" / "error_patterns.json", Path.cwd() / "memory" / "error_patterns.json", Path.home() / ".agents/memory/error_patterns.json"]
             seed_file = next((p for p in candidates if p.is_file()), None)
-            if not seed_file:
-                return
+            if not seed_file: return
             with open(seed_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
             for it in data:
@@ -346,6 +337,9 @@ class HarnessStateManager:
         finally:
             conn.close()
 
+    def abort_subagent(self, conv_id: str) -> bool: return self.hitl.abort_subagent(conv_id)
+    def kill_blocked(self) -> list[str]: return self.hitl.kill_blocked()
+
     def consolidate_dream(self, max_age_days: float = 7.0) -> int:
         cutoff = time.time() - (max_age_days * 86400.0)
         conn = self.get_connection()
@@ -367,33 +361,36 @@ if __name__ == "__main__":
     import argparse, hashlib
     parser = argparse.ArgumentParser(description="Harness State Manager CLI")
     parser.add_argument("--dream", action="store_true", help="Run dream memory consolidation")
-    parser.add_argument("--finalize-spans", action="store_true", help="Close agent spans stuck running past the stale cutoff")
+    parser.add_argument("--finalize-spans", action="store_true", help="Close agent spans stuck running past stale cutoff")
     parser.add_argument("--locks", action="store_true", help="List active subagent locks")
     parser.add_argument("--clear-lock", type=str, help="Clear a specific lock by conversation_id")
     parser.add_argument("--approve-cmd", type=str, help="Grant explicit HITL approval token for a command string")
-    parser.add_argument("--hitl-grant", type=str, help="Grant explicit single-use HITL approval token by command hash or session ID")
+    parser.add_argument("--hitl-grant", type=str, help="Grant explicit single-use HITL approval token")
     parser.add_argument("--dashboard-state", action="store_true", help="Dump live dashboard state as JSON")
+    parser.add_argument("--abort-subagent", type=str, help="Abort a specific subagent")
+    parser.add_argument("--kill-blocked", action="store_true", help="Kill all hitl_blocked subagents")
     args = parser.parse_args()
 
     manager = HarnessStateManager()
-    if args.dream:
-        print(f"Consolidation complete: {manager.consolidate_dream()} records pruned.")
+    if args.dream: print(f"Consolidation complete: {manager.consolidate_dream()} records pruned.")
     elif args.finalize_spans:
         closed, backfilled = manager.reconcile_agent_spans()
         print(f"Finalized {closed} stale agent spans, backfilled {backfilled} durations.")
     elif args.locks: print(json.dumps(manager.get_active_locks(), indent=2))
-    elif args.clear_lock:
-        print(f"Lock {args.clear_lock} cleared: {manager.clear_subagent_lock(args.clear_lock)}")
+    elif args.clear_lock: print(f"Lock {args.clear_lock} cleared: {manager.clear_subagent_lock(args.clear_lock)}")
     elif args.approve_cmd:
         cmd_h = hashlib.sha256(args.approve_cmd.strip().encode("utf-8")).hexdigest()[:16]
-        tok = manager.grant_hitl_approval(cmd_h, approved_by="user")
-        print(f"Granted HITL approval token '{tok}' for command: {args.approve_cmd.strip()}")
+        print(f"Granted HITL approval token '{manager.grant_hitl_approval(cmd_h, approved_by='user')}' for command: {args.approve_cmd.strip()}")
     elif args.hitl_grant:
         arg = args.hitl_grant.strip()
         is_hex = len(arg) == 16 and all(c in '0123456789abcdefABCDEF' for c in arg)
         tok = manager.grant_hitl_approval(arg, approved_by="hitl_grant") if is_hex else manager.grant_hitl_approval_by_session(arg, approved_by="hitl_grant")
         print(f"Granted HITL approval token '{tok}' for target: {arg}")
-    elif args.dashboard_state:
-        print(json.dumps(manager.get_live_dashboard_state(), indent=2))
-    else:
-        parser.print_help()
+    elif args.abort_subagent:
+        manager.abort_subagent(args.abort_subagent)
+        print(json.dumps({"status": "aborted", "conversation_id": args.abort_subagent}))
+    elif args.kill_blocked:
+        killed = manager.kill_blocked()
+        print(json.dumps({"status": "killed", "killed_count": len(killed), "conversations": killed}))
+    elif args.dashboard_state: print(json.dumps(manager.get_live_dashboard_state(), indent=2))
+    else: parser.print_help()
