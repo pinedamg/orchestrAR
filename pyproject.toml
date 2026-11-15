@@ -45,6 +45,19 @@ phoenix = [
 dev = [
     "pyyaml>=6.0",
 ]
+evals = [
+    "pydantic>=2.0",
+    "inspect-ai",
+    "deepeval",
+    "ragas>=0.4",
+]
+
+[project.scripts]
+orchestrar = "scripts.orchestrar_cli:main"
 
 [tool.setuptools]
 packages = ["scripts"]
+
+[tool.ruff]
+line-length = 140
+

@@ -10,11 +10,11 @@ pre-commit:
     anti-god-files:
       run: "python3 scripts/check_god_files.py {staged_files}"
     forbid-internal-docs:
-      run: "! git diff --cached --name-only --diff-filter=d | grep -E '^(docs/(plans|internal|private)/|memory/backups/|run/|.*scratch.*|.*\\.plan\\.md$)'"
+      run: "! git diff --cached --name-only --diff-filter=d | grep -E '^(docs/(internal|private)/|memory/backups/|run/|.*scratch.*|.*\\.plan\\.md$)'"
     tests-quick:
-      run: "make test"
+      run: "if command -v task >/dev/null 2>&1; then task verify; else python3 -m unittest discover -s tests -t . -p \"test_*.py\"; fi"
 
 pre-push:
   commands:
     harness-test-suite:
-      run: make test-full
+      run: "if command -v task >/dev/null 2>&1; then task verify; else python3 -m unittest discover -s tests -t . -p \"test_*.py\"; fi"

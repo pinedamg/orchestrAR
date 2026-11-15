@@ -67,8 +67,8 @@ Then open `http://127.0.0.1:8765` in your browser to inspect:
 
 orchestrAR strictly prohibits committing internal planning documents, private developer logs, or scratchpads:
 
-- **Forbidden Paths**: Never commit files matching `docs/plans/`, `docs/internal/`, `docs/private/`, `*.plan.md`, `*scratch*`, `memory/backups/`, or `run/`.
-- **Public Documentation**: Place public architectural designs in `docs/rfcs/`, API/schema contracts in `docs/contracts/` and `docs/schemas/`, and public assets in `docs/assets/`.
+- **Forbidden Paths**: Never commit files matching `docs/internal/`, `docs/private/`, `*.plan.md`, `*scratch*`, `memory/backups/`, or `run/`.
+- **Public Documentation**: Place public implementation plans in `docs/plans/`, public architectural designs in `docs/rfcs/`, API/schema contracts in `docs/contracts/` and `docs/schemas/`, and public assets in `docs/assets/`.
 - **Gitignore Enforcement**: All ephemeral agent planning artifacts must remain local and ignored by `.gitignore`.
 
 ---

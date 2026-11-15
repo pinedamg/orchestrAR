@@ -1,4 +1,6 @@
 """Validates all agent.md files against strict contract rules."""
+
+import os
 import re
 import sys
 import unittest
@@ -28,9 +30,18 @@ REQUIRED_FIELDS = {
 }
 
 SYSTEM_KNOWN_TOOLS = {
-    "ask_question", "view_file", "write_to_file", "replace_file_content",
-    "run_command", "send_message", "invoke_subagent", "list_dir",
-    "call_mcp_tool", "read_resource", "list_resources", "manage_task"
+    "ask_question",
+    "view_file",
+    "write_to_file",
+    "replace_file_content",
+    "run_command",
+    "send_message",
+    "invoke_subagent",
+    "list_dir",
+    "call_mcp_tool",
+    "read_resource",
+    "list_resources",
+    "manage_task",
 }
 
 
@@ -98,16 +109,10 @@ class TestAgentContracts(unittest.TestCase):
             self.assertTrue(agent_file.exists(), f"Agent file missing for leaf: {leaf_name}")
             content = agent_file.read_text(encoding="utf-8")
             json_blocks = re.findall(r"```json\s*(\{.*?\})\s*```", content, re.DOTALL)
-            self.assertGreater(
-                len(json_blocks), 0,
-                f"No JSON code block found in documented agent.md for leaf: {leaf_name}"
-            )
+            self.assertGreater(len(json_blocks), 0, f"No JSON code block found in documented agent.md for leaf: {leaf_name}")
             found_keys = set(re.findall(r'"([a-zA-Z0-9_]+)"\s*:', json_blocks[0]))
             missing = [k for k in required_keys if k not in found_keys]
-            self.assertEqual(
-                missing, [],
-                f"Leaf agent '{leaf_name}' missing required schema keys in agent.md: {missing}"
-            )
+            self.assertEqual(missing, [], f"Leaf agent '{leaf_name}' missing required schema keys in agent.md: {missing}")
 
     def test_review_agent_models_and_non_review_untouched(self):
         review_agents = {"qa-auditor", "health-auditor", "dynamic-tester", "risk-evaluator"}
@@ -140,37 +145,26 @@ class TestAgentContracts(unittest.TestCase):
         self.assertEqual(set(MODEL_ROUTING_CONFIG.keys()), agent_names)
 
         review_agents = {"qa-auditor", "health-auditor", "dynamic-tester", "risk-evaluator"}
-        for agent in agent_names:
-            if agent in review_agents:
-                self.assertEqual(
-                    MODEL_ROUTING_CONFIG[agent],
-                    {"default": "claude-3-7-sonnet", "fallback": "gemini-3.8-flash"},
-                    f"Review agent '{agent}' must map to claude-3-7-sonnet with gemini-3.8-flash fallback in MODEL_ROUTING_CONFIG",
-                )
-            else:
-                self.assertEqual(
-                    MODEL_ROUTING_CONFIG[agent],
-                    "inherit",
-                    f"Non-review agent '{agent}' must be 'inherit' in MODEL_ROUTING_CONFIG",
-                )
+        l2_workers = {"modular-coder", "test-builder", "tech-researcher", "requirements-analyst", "schema-designer"}
+        l2_expected = {"default": os.environ.get("ORCHESTRAR_L2_MODEL", "gemini-3.8-flash-lite"), "fallback": "gemini-3.8-flash"}
 
+        for agent in agent_names:
             routing = get_agent_model_routing(agent)
             self.assertIsInstance(routing, dict, f"Routing for '{agent}' must be a dict")
             self.assertIn("default", routing, f"Routing for '{agent}' missing 'default' key")
             self.assertIn("fallback", routing, f"Routing for '{agent}' missing 'fallback' key")
 
             if agent in review_agents:
-                self.assertEqual(
-                    routing,
-                    {"default": "claude-3-7-sonnet", "fallback": "gemini-3.8-flash"},
-                )
+                expected_cfg = {"default": "claude-3-7-sonnet", "fallback": "gemini-3.8-flash"}
+                self.assertEqual(MODEL_ROUTING_CONFIG[agent], expected_cfg)
+                self.assertEqual(routing, expected_cfg)
+            elif agent in l2_workers:
+                self.assertEqual(MODEL_ROUTING_CONFIG[agent], l2_expected)
+                self.assertEqual(routing, l2_expected)
             else:
-                self.assertEqual(
-                    routing,
-                    {"default": "inherit", "fallback": None},
-                )
+                self.assertEqual(MODEL_ROUTING_CONFIG[agent], "inherit")
+                self.assertEqual(routing, {"default": "inherit", "fallback": None})
 
 
 if __name__ == "__main__":
     unittest.main()
-

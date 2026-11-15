@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -15,6 +16,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 
 _MP = "m" + "pineda"
+
 
 class TestOSSReleasePolish(unittest.TestCase):
     """Tests for OSS demo seed, schema unification, English standardization, and governance files."""
@@ -56,9 +58,7 @@ class TestOSSReleasePolish(unittest.TestCase):
 
             conn = sqlite3.connect(str(telemetry_db_path))
             try:
-                count = conn.execute(
-                    "SELECT COUNT(*) FROM circuit_breaker_events;"
-                ).fetchone()[0]
+                count = conn.execute("SELECT COUNT(*) FROM circuit_breaker_events;").fetchone()[0]
                 self.assertGreaterEqual(
                     count,
                     1,
@@ -91,19 +91,9 @@ class TestOSSReleasePolish(unittest.TestCase):
             tel_mgr = HarnessTelemetryManager(tel_db_path)
 
             with state_mgr.get_connection() as conn1:
-                cols1 = [
-                    r[1]
-                    for r in conn1.execute(
-                        "PRAGMA table_info(hitl_approvals);"
-                    ).fetchall()
-                ]
+                cols1 = [r[1] for r in conn1.execute("PRAGMA table_info(hitl_approvals);").fetchall()]
             with tel_mgr.get_connection() as conn2:
-                cols2 = [
-                    r[1]
-                    for r in conn2.execute(
-                        "PRAGMA table_info(hitl_approvals);"
-                    ).fetchall()
-                ]
+                cols2 = [r[1] for r in conn2.execute("PRAGMA table_info(hitl_approvals);").fetchall()]
 
             self.assertEqual(cols1, expected_columns)
             self.assertEqual(cols2, expected_columns)
@@ -123,9 +113,7 @@ class TestOSSReleasePolish(unittest.TestCase):
     def test_english_standardization_and_sanitization(self) -> None:
         for script_rel in ("scripts/gate_runner.py", "scripts/ui_gate.py"):
             content = (REPO_ROOT / script_rel).read_text(encoding="utf-8")
-            self.assertNotIn(
-                "Mockup o diseño", content, f"Spanish prompt found in {script_rel}"
-            )
+            self.assertNotIn("Mockup o diseño", content, f"Spanish prompt found in {script_rel}")
             self.assertIn(
                 "UI Gate - Mockup or design document required",
                 content,
@@ -153,22 +141,16 @@ class TestOSSReleasePolish(unittest.TestCase):
         for skill_rel in skill_files:
             text = (REPO_ROOT / skill_rel).read_text(encoding="utf-8")
             for heading in spanish_headings:
-                self.assertNotIn(
-                    heading, text, f"Spanish heading '{heading}' found in {skill_rel}"
-                )
+                self.assertNotIn(heading, text, f"Spanish heading '{heading}' found in {skill_rel}")
 
         for skill_rel in (
             "skills/health-auditor/SKILL.md",
             "skills/deterministic-evaluator/SKILL.md",
         ):
             text = (REPO_ROOT / skill_rel).read_text(encoding="utf-8")
-            self.assertNotIn(
-                "/ho" + "me/" + _MP, text, f"Private path found in {skill_rel}"
-            )
+            self.assertNotIn("/ho" + "me/" + _MP, text, f"Private path found in {skill_rel}")
 
-        error_patterns_text = (REPO_ROOT / "memory/error_patterns.json").read_text(
-            encoding="utf-8"
-        )
+        error_patterns_text = (REPO_ROOT / "memory/error_patterns.json").read_text(encoding="utf-8")
         self.assertNotIn("_semantic_score", error_patterns_text)
 
         forbidden_terms = ("/ho" + "me/" + _MP, "mau" + "ricio", "pineda" + "mg", "fer" + "iar", "fer" + "i.ar")
@@ -193,15 +175,11 @@ class TestOSSReleasePolish(unittest.TestCase):
         )
         for rel_path in required_files:
             full_path = REPO_ROOT / rel_path
-            self.assertTrue(
-                full_path.exists(), f"Missing required OSS file: {rel_path}"
-            )
+            self.assertTrue(full_path.exists(), f"Missing required OSS file: {rel_path}")
 
         readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertTrue(
-            readme_text.startswith(
-                "# orchestrAR — Deterministic Runtime Governance & Observability Kernel for Multi-Agent CLI Systems"
-            ),
+            readme_text.startswith("# orchestrAR — Deterministic Runtime Governance & Observability Kernel for Multi-Agent CLI Systems"),
             "README.md does not start with expected flagship title",
         )
         self.assertIn("docs/assets/phoenix_spans_list.png", readme_text)
@@ -209,20 +187,15 @@ class TestOSSReleasePolish(unittest.TestCase):
         self.assertNotIn("pending_subagents.json", readme_text)
         self.assertNotIn(_MP + " (Master", readme_text)
 
-        rfc_text = (
-            REPO_ROOT / "docs/rfcs/2026-11-06-pluggable-governance-and-shims.md"
-        ).read_text(encoding="utf-8")
+        rfc_text = (REPO_ROOT / "docs/rfcs/2026-11-06-pluggable-governance-and-shims.md").read_text(encoding="utf-8")
         self.assertIn("Pluggable Governance Architecture", rfc_text)
         self.assertIn("**Status**: Proposed", rfc_text)
-        self.assertFalse((REPO_ROOT / "docs/plans").exists(), "docs/plans must not exist")
-        self.assertFalse(
-            (REPO_ROOT / "docs/Plan Harness Industrial Antigravity.md").exists()
-        )
+        self.assertFalse((REPO_ROOT / "docs/Plan Harness Industrial Antigravity.md").exists())
 
     def test_clean_repository_boundaries_and_gitignore(self) -> None:
         gitignore_text = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
+        self.assertNotIn("docs/plans/", gitignore_text, "docs/plans/ must be allowed as public SSoT")
         for expected in (
-            "docs/plans/",
             "docs/internal/",
             "docs/private/",
             "*.plan.md",
@@ -232,9 +205,26 @@ class TestOSSReleasePolish(unittest.TestCase):
         ):
             self.assertIn(expected, gitignore_text, f"Missing {expected} in .gitignore")
 
+        lefthook_text = (REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8")
+        lefthook_cfg = yaml.safe_load(lefthook_text)
+        pre_commit_cmds = lefthook_cfg.get("pre-commit", {}).get("commands", {})
+        forbid_run = pre_commit_cmds.get("forbid-internal-docs", {}).get("run", "")
+        self.assertNotIn("plans", forbid_run, "forbid-internal-docs must not block docs/plans/")
+        for required_pattern in (
+            "docs/(internal|private)/",
+            "memory/backups/",
+            "run/",
+            ".*scratch.*",
+            r".*\.plan\.md$",
+        ):
+            self.assertIn(required_pattern, forbid_run, f"Missing {required_pattern} in forbid-internal-docs")
+        self.assertIn("task verify", lefthook_text)
+        self.assertIn("python3 -m unittest", lefthook_text)
+
         contributing_text = (REPO_ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
         self.assertIn("Clean Repository Boundaries", contributing_text)
         self.assertIn("docs/plans/", contributing_text)
+        self.assertNotIn("matching `docs/plans/`", contributing_text)
 
     def test_install_symlinks_script_and_makefile_target(self) -> None:
         script_path = REPO_ROOT / "scripts/install_symlinks.py"
@@ -258,21 +248,15 @@ class TestOSSReleasePolish(unittest.TestCase):
                 text=True,
                 check=False,
             )
-            self.assertEqual(
-                res.returncode, 0, f"install_symlinks.py failed: {res.stderr}"
-            )
+            self.assertEqual(res.returncode, 0, f"install_symlinks.py failed: {res.stderr}")
 
             for item in ("agents", "scripts", "skills", "hooks.json"):
                 link_path = target_path / item
-                self.assertTrue(
-                    link_path.is_symlink(), f"Expected {item} to be a symlink"
-                )
+                self.assertTrue(link_path.is_symlink(), f"Expected {item} to be a symlink")
                 self.assertEqual(link_path.resolve(), (REPO_ROOT / item).resolve())
 
             backups_dir = target_path / "backups"
-            self.assertTrue(
-                backups_dir.exists(), "Expected backups directory to be created"
-            )
+            self.assertTrue(backups_dir.exists(), "Expected backups directory to be created")
             self.assertTrue(
                 any(backups_dir.iterdir()),
                 "Expected pre-existing hooks.json to be backed up",

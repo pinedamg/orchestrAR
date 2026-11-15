@@ -321,8 +321,12 @@ def process_hitl_pause(state_path: Path, conv_id: str, payload: dict | None, roo
     if state_mgr:
         try:
             state_mgr.update_lock_status(conv_id, "waiting_hitl")
-            if not caller_role and hasattr(state_mgr, "approve_pending_hitl_commands"):
-                state_mgr.approve_pending_hitl_commands(conv_id, approved_by="ask_question")
+            root_roles = {"orchestrar", "mpineda", root_orchestrator_role}
+            if (not caller_role or caller_role in root_roles) and state_mgr:
+                if not caller_role and hasattr(state_mgr, "approve_pending_hitl_commands"):
+                    state_mgr.approve_pending_hitl_commands(conv_id, approved_by="ask_question")
+                if hasattr(state_mgr, "grant_hitl_approval"):
+                    state_mgr.grant_hitl_approval(f"session:{conv_id}", approved_by="ask_question")
             role_now = state.get(conv_id, {}).get("role", "subagent")
             update_agent_span(state_mgr, f"{conv_id}:{role_now}", status="waiting_hitl")
         except Exception as err:

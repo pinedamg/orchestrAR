@@ -23,25 +23,27 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - name: Set up Task (v3)
+        uses: arduino/setup-task@v2
+
+      - name: Set up uv & Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v4
         with:
           python-version: ${{ matrix.python-version }}
 
+      - name: Set up Ruff
+        uses: astral-sh/ruff-action@v3
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
       - name: Install test dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install pyyaml
+        run: uv pip install --system pyyaml
 
-      - name: Verify 400-line Anti-God-File invariant
-        run: |
-          python3 scripts/check_god_files.py scripts/ tests/
+      - name: Run deterministic verification pipeline
+        run: task verify
 
-      - name: Run AST lint check
-        run: make lint
-
-      - name: Run zero-token deterministic test suite
-        run: make test
-
-      - name: Run full regression suite
-        run: make test-full
+      - name: Run deterministic Promptfoo policy evals
+        run: task eval

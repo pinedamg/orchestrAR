@@ -1,0 +1,70 @@
+version: '3'
+
+vars:
+  PYTHON:
+    sh: command -v uv >/dev/null 2>&1 && echo "uv run python3" || echo "python3"
+
+tasks:
+  verify:
+    desc: Unified pre-commit and CI verification gate
+    deps:
+      - lint
+      - ast-gates
+      - test
+      - evals
+
+  lint:
+    desc: Run ruff (if available) and Python AST parse on scripts, tests, and skills
+    cmds:
+      - |
+        if command -v ruff >/dev/null 2>&1; then
+          ruff check scripts/ tests/
+        elif command -v uv >/dev/null 2>&1 && uv run ruff --version >/dev/null 2>&1; then
+          uv run ruff check scripts/ tests/
+        else
+          echo "ruff not found; skipping ruff lint"
+        fi
+      - |
+        {{.PYTHON}} -c 'import ast, glob; files = glob.glob("scripts/*.py") + glob.glob("tests/*.py") + glob.glob("skills/**/scripts/*.py", recursive=True); [ast.parse(open(f, encoding="utf-8").read(), filename=f) for f in files]; print("AST validation passed for %d files." % len(files))'
+
+  ast-gates:
+    desc: Enforce Law 2 Anti-God-File limits and gate runner checks
+    cmds:
+      - '{{.PYTHON}} scripts/check_god_files.py scripts/ tests/'
+      - '{{.PYTHON}} scripts/gate_runner.py'
+
+  test:
+    desc: Run hermetic zero-token unittest suites
+    cmds:
+      - '{{.PYTHON}} -m unittest discover -s tests -t . -p "test_*.py"'
+
+  bench:
+    desc: Run deterministic Layer 1 A/B harness benchmark
+    cmds:
+      - '{{.PYTHON}} scripts/benchmark_ab_runner.py --iterations 5'
+
+  eval:
+    desc: Run deterministic Promptfoo policy gate evals
+    cmds:
+      - |
+        if command -v promptfoo >/dev/null 2>&1; then
+          promptfoo eval -c promptfoo.yaml --no-cache
+        else
+          npx --yes promptfoo@0.125.1 eval -c promptfoo.yaml --no-cache
+        fi
+
+  eval-harness:
+    desc: Run EPIC-3 hermetic tool-calling and RAG evals harness
+    cmds:
+      - '{{.PYTHON}} scripts/evals_harness.py --suite all --json'
+
+  eval-security:
+    desc: Run EPIC-3 adversarial security red-team suite
+    cmds:
+      - '{{.PYTHON}} scripts/security_evals.py --json'
+
+  evals:
+    desc: Run all EPIC-3 hermetic evals and security red-team suites
+    deps:
+      - eval-harness
+      - eval-security

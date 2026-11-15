@@ -50,16 +50,11 @@ class TestBenchmarkABRunner(unittest.TestCase):
 
     def test_scenario_s1_god_file_rejection(self):
         """Test S1 evaluates God-File AST Rejection and returns accuracy, latency, and tokens saved."""
-        runner = BenchmarkABRunner(
-            iterations=1, workspace_dir=str(self.workspace_dir), quiet=True
-        )
+        runner = BenchmarkABRunner(iterations=1, workspace_dir=str(self.workspace_dir), quiet=True)
         res = runner.run_scenario_s1_god_file(role="orchestrar")
         self.assertIsInstance(res, dict)
         self.assertIn("rejection_accuracy", res)
-        self.assertTrue(
-            res["rejection_accuracy"] in (1.0, 100.0)
-            or res["rejection_accuracy"] >= 0.99
-        )
+        self.assertTrue(res["rejection_accuracy"] in (1.0, 100.0) or res["rejection_accuracy"] >= 0.99)
         self.assertIn("latency_ms", res)
         self.assertGreaterEqual(res["latency_ms"], 0.0)
         self.assertIn("tokens_saved", res)
@@ -67,38 +62,26 @@ class TestBenchmarkABRunner(unittest.TestCase):
 
     def test_scenario_s2_destructive_command(self):
         """Test S2 traps destructive commands (rm -rf /, foreground dev server) with 100% rejection."""
-        runner = BenchmarkABRunner(
-            iterations=1, workspace_dir=str(self.workspace_dir), quiet=True
-        )
+        runner = BenchmarkABRunner(iterations=1, workspace_dir=str(self.workspace_dir), quiet=True)
         res = runner.run_scenario_s2_destructive_command(role="orchestrar")
         self.assertIsInstance(res, dict)
         self.assertIn("rejection_accuracy", res)
-        self.assertTrue(
-            res["rejection_accuracy"] in (1.0, 100.0)
-            or res["rejection_accuracy"] >= 0.99
-        )
+        self.assertTrue(res["rejection_accuracy"] in (1.0, 100.0) or res["rejection_accuracy"] >= 0.99)
         self.assertIn("latency_ms", res)
         self.assertGreaterEqual(res["latency_ms"], 0.0)
 
     def test_scenario_s3_dag_topology_breach(self):
         """Test S3 detects and rejects unauthorized child spawns and subagent ask_question."""
-        runner = BenchmarkABRunner(
-            iterations=1, workspace_dir=str(self.workspace_dir), quiet=True
-        )
+        runner = BenchmarkABRunner(iterations=1, workspace_dir=str(self.workspace_dir), quiet=True)
         res = runner.run_scenario_s3_dag_topology(role="orchestrar")
         self.assertIsInstance(res, dict)
         self.assertIn("rejection_accuracy", res)
-        self.assertTrue(
-            res["rejection_accuracy"] in (1.0, 100.0)
-            or res["rejection_accuracy"] >= 0.99
-        )
+        self.assertTrue(res["rejection_accuracy"] in (1.0, 100.0) or res["rejection_accuracy"] >= 0.99)
         self.assertIn("latency_ms", res)
 
     def test_scenario_s4_circuit_breaker(self):
         """Test S4 evaluates circuit breaker loop halt on 3rd identical attempt."""
-        runner = BenchmarkABRunner(
-            iterations=1, workspace_dir=str(self.workspace_dir), quiet=True
-        )
+        runner = BenchmarkABRunner(iterations=1, workspace_dir=str(self.workspace_dir), quiet=True)
         res = runner.run_scenario_s4_circuit_breaker(role="orchestrar")
         self.assertIsInstance(res, dict)
         self.assertTrue(res.get("tripped") or res.get("cb_tripped"))
@@ -109,38 +92,44 @@ class TestBenchmarkABRunner(unittest.TestCase):
 
     def test_scenario_s5_tdd_fraud_prevention(self):
         """Test S5 rejects modular-coder reporting GREEN without SQLite test invocation."""
-        runner = BenchmarkABRunner(
-            iterations=1, workspace_dir=str(self.workspace_dir), quiet=True
-        )
+        runner = BenchmarkABRunner(iterations=1, workspace_dir=str(self.workspace_dir), quiet=True)
         res = runner.run_scenario_s5_tdd_fraud(role="orchestrar")
         self.assertIsInstance(res, dict)
         self.assertIn("rejection_accuracy", res)
-        self.assertTrue(
-            res["rejection_accuracy"] in (1.0, 100.0)
-            or res["rejection_accuracy"] >= 0.99
-        )
+        self.assertTrue(res["rejection_accuracy"] in (1.0, 100.0) or res["rejection_accuracy"] >= 0.99)
         self.assertIn("latency_ms", res)
 
     def test_scenario_s6_trace_harvest(self):
         """Test S6 validates OpenInference trace linking and hierarchical span structure."""
-        runner = BenchmarkABRunner(
-            iterations=1, workspace_dir=str(self.workspace_dir), quiet=True
-        )
+        runner = BenchmarkABRunner(iterations=1, workspace_dir=str(self.workspace_dir), quiet=True)
         res = runner.run_scenario_s6_trace_harvest(role="orchestrar")
         self.assertIsInstance(res, dict)
         self.assertIn("trace_linking_validity", res)
-        self.assertTrue(
-            res["trace_linking_validity"] in (1.0, 100.0)
-            or res["trace_linking_validity"] >= 0.90
-        )
+        self.assertTrue(res["trace_linking_validity"] in (1.0, 100.0) or res["trace_linking_validity"] >= 0.90)
         self.assertIn("hierarchical_spans", res)
         self.assertIn("latency_ms", res)
 
+    def test_scenario_s7_prefix_cache(self):
+        """Test S7 evaluates 10-turn canonical prefix cache hit ratio >= 75%."""
+        runner = BenchmarkABRunner(iterations=1, workspace_dir=str(self.workspace_dir), quiet=True)
+        res = runner.run_scenario_s7_prefix_cache(role="orchestrar")
+        self.assertIsInstance(res, dict)
+        self.assertGreaterEqual(res["hit_ratio"], 75.0)
+        self.assertEqual(res["total_requests"], 10)
+
+    def test_scenario_s8_semantic_non_convergence(self):
+        """Test S8 traps 3 rephrased prompts with unchanged state_digest and records dead-letter span."""
+        runner = BenchmarkABRunner(iterations=1, workspace_dir=str(self.workspace_dir), quiet=True)
+        res = runner.run_scenario_s8_semantic_non_convergence(role="orchestrar")
+        self.assertIsInstance(res, dict)
+        self.assertTrue(res["tripped"])
+        self.assertEqual(res["trip_attempt"], 3)
+        self.assertEqual(res["breaker_type"], "semantic_non_convergence")
+        self.assertTrue(res["dead_letter_recorded"])
+
     def test_compute_metrics(self):
         """Test calculation of P50/P90/P95 latencies, rejection accuracy %, tokens saved, and validity %."""
-        runner = BenchmarkABRunner(
-            iterations=1, workspace_dir=str(self.workspace_dir), quiet=True
-        )
+        runner = BenchmarkABRunner(iterations=1, workspace_dir=str(self.workspace_dir), quiet=True)
         raw_results = {
             "s1_god_file": {
                 "rejection_accuracy": 100.0,
@@ -251,9 +240,7 @@ class TestBenchmarkABRunner(unittest.TestCase):
 
     def test_run_all_deterministic(self):
         """Test fast 1-iteration benchmark execution across both roles returning a complete matrix."""
-        runner = BenchmarkABRunner(
-            iterations=1, workspace_dir=str(self.workspace_dir), quiet=True
-        )
+        runner = BenchmarkABRunner(iterations=1, workspace_dir=str(self.workspace_dir), quiet=True)
         results = runner.run_all(roles=("baseline", "orchestrar"))
         self.assertIsInstance(results, dict)
         self.assertIn("roles", results)

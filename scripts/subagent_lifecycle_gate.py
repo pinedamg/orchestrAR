@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# fmt: off
 """Deterministic Subagent Lifecycle Gate (2026 Edition)"""
 import json
 import os
@@ -48,6 +49,7 @@ from subagent_lifecycle_helpers import (
     resolve_completing_role, apply_finish_transition, grant_hitl_token,
     process_hitl_pause, handle_unprovisioned_subagents
 )
+from epic4_lifecycle_bridge import evaluate_spawn_epic4, evaluate_tool_epic4, evaluate_finish_epic4
 
 def load_state(path: Path) -> dict:
     return load_lifecycle_state(path, get_state_manager())
@@ -83,6 +85,7 @@ def handle_spawn(state_path: Path, payload: dict, conv_id: str) -> None:
     sm = get_state_manager()
     allowed_cb, cb_reason = check_spawn_circuit_breaker(sm, conv_id, subagents)
     if not allowed_cb:
+        evaluate_spawn_epic4(sm, conv_id, caller_role or "orchestrar", subagents, {})
         print(json.dumps({"decision": "deny", "reason": cb_reason}))
         return
 
@@ -124,6 +127,10 @@ def handle_spawn(state_path: Path, payload: dict, conv_id: str) -> None:
     entry["fallback_model"] = routing.get("fallback")
 
     apply_temporal_anchor(subagents, entry)
+    allowed_e4, e4_reason = evaluate_spawn_epic4(sm, conv_id, caller_role or "orchestrar", subagents, entry)
+    if not allowed_e4:
+        print(json.dumps({"decision": "deny", "reason": e4_reason}))
+        return
     state[conv_id] = entry
     save_state(state_path, state)
     record_agent_spans(sm, conv_id, caller_role, subagents, entry["role"])
@@ -158,13 +165,11 @@ def handle_tool_check(state_path: Path, conv_id: str, payload: dict | None = Non
         action = str(args.get("Action") or args.get("action") or "").strip().lower()
         if action in ("status", "list"):
             task_id = str(args.get("TaskId") or args.get("task_id") or "all").strip()
-            sm = get_state_manager()
-            if sm:
-                tripped, count = sm.check_task_poll_breaker(task_id, conv_id, action, window_seconds=60.0, threshold=4)
-                if tripped:
-                    reason = f"🛡️ HARNESS TASK CIRCUIT BREAKER: Polling manage_task ({action}) for task '{task_id}' exceeded limit (>= 4 polls in 60s). Cease polling; use HTTP health probe (curl) or kill task."
-                    print(json.dumps({"decision": "deny", "reason": reason}))
-                    return
+            from rtk_task_policy import evaluate_smart_task_poll
+            tripped, reason = evaluate_smart_task_poll(get_state_manager(), conv_id, task_id, action)
+            if tripped:
+                print(json.dumps({"decision": "deny", "reason": reason}))
+                return
     state = load_state(state_path)
     entry = state.get(conv_id)
     now = time.time()
@@ -222,6 +227,10 @@ def handle_tool_check(state_path: Path, conv_id: str, payload: dict | None = Non
         except Exception as err:
             sys.stderr.write(f"[subagent_lifecycle_gate] Chrome unlock notice: {err}\n")
 
+    allowed_e4, e4_reason = evaluate_tool_epic4(sm, conv_id, t_name, args)
+    if not allowed_e4:
+        print(json.dumps({"decision": "deny", "reason": e4_reason}))
+        return
     print(json.dumps({"decision": "allow"}))
 
 def handle_subagent_finish(state_path: Path, payload: dict, conv_id: str) -> None:
@@ -255,6 +264,10 @@ def handle_subagent_finish(state_path: Path, payload: dict, conv_id: str) -> Non
     subagent_role = resolve_completing_role(payload, msg_data, target_entry, conv_id, target_id, state)
 
     sm_mgr = get_state_manager()
+    allowed_e4, e4_reason = evaluate_finish_epic4(sm_mgr, conv_id, subagent_role, str(message_content))
+    if not allowed_e4:
+        print(json.dumps({"decision": "deny", "reason": e4_reason}))
+        return
     subagent_role_param = payload.get("subagentRole") or payload.get("subagent_role")
     root_spawners = {"orchestrar", ROOT_ORCHESTRATOR_ROLE}
     is_spawner = caller_role in ALLOWED_SPAWNS or caller_role in root_spawners

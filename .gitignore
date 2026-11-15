@@ -7,7 +7,6 @@ memory/*.tmp
 memory/backups/
 
 # Internal plans, private docs, and ephemeral scratchpads
-docs/plans/
 docs/internal/
 docs/private/
 *.plan.md
@@ -33,3 +32,7 @@ poc/
 .worktrees/
 # Rendered locally from hooks.json.template (contains machine-specific paths)
 hooks.json
+
+# Packaging build artifacts
+orchestrar.egg-info/
+*.egg-info/
