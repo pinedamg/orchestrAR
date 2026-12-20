@@ -2,48 +2,22 @@ name: CI
 
 on:
   push:
-    branches: ["main", "master"]
+    branches: [v2, main]
   pull_request:
-    branches: ["main", "master"]
-
-permissions:
-  contents: read
 
 jobs:
-  test:
-    name: Gate & Contract Suite (${{ matrix.os }}, Python ${{ matrix.python-version }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-        python-version: ["3.10", "3.11", "3.12"]
-
+  test-and-build:
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Task (v3)
-        uses: arduino/setup-task@v2
-
-      - name: Set up uv & Python ${{ matrix.python-version }}
-        uses: astral-sh/setup-uv@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Set up Ruff
-        uses: astral-sh/ruff-action@v3
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Install test dependencies
-        run: uv pip install --system pyyaml
-
-      - name: Run deterministic verification pipeline
-        run: task verify
-
-      - name: Run deterministic Promptfoo policy evals
-        run: task eval
+          go-version-file: go.mod
+      - name: Test
+        run: go test -count=1 ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Build (CGO_ENABLED=0)
+        run: CGO_ENABLED=0 go build -o bin/orchestrar ./cmd/orchestrar
+      - name: Dogfood check
+        run: ./bin/orchestrar check ./...

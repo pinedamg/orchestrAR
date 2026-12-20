@@ -1,20 +1,12 @@
-# Lefthook Git Configuration (Antigravity Industrial Harness)
-# Enforces CI/Hook Parity, Zero-Token AST & God Files Gate, and Test Verification.
-
 pre-commit:
-  parallel: true
   commands:
-    lint-ast:
-      run: "make lint"
-      stage_fixed: true
-    anti-god-files:
-      run: "python3 scripts/check_god_files.py {staged_files}"
-    forbid-internal-docs:
-      run: "! git diff --cached --name-only --diff-filter=d | grep -E '^(docs/(internal|private)/|memory/backups/|run/|.*scratch.*|.*\\.plan\\.md$)'"
-    tests-quick:
-      run: "if command -v task >/dev/null 2>&1; then task verify; else python3 -m unittest discover -s tests -t . -p \"test_*.py\" && python3 scripts/evals_harness.py --suite all --json && python3 scripts/security_evals.py --json; fi"
+    orchestrar-check:
+      run: "./bin/orchestrar check {staged_files}"
 
 pre-push:
+  parallel: false
   commands:
-    harness-test-suite:
-      run: "if command -v task >/dev/null 2>&1; then task verify; else python3 -m unittest discover -s tests -t . -p \"test_*.py\" && python3 scripts/evals_harness.py --suite all --json && python3 scripts/security_evals.py --json; fi"
+    orchestrar-check-all:
+      run: "./bin/orchestrar check ./..."
+    go-test:
+      run: "go test -count=1 ./..."

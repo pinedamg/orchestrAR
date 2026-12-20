@@ -1,0 +1,40 @@
+version = 2
+
+[limits]
+max_file_lines = 300
+max_tsx_lines = 450
+legacy_max_delta_lines = 30
+ignore_paths = ["**/vendor/**", "**/node_modules/**", "**/.git/**", "**/bin/**", "**/.venv/**", "**/*.generated.*"]
+
+[safety]
+block_no_verify = true
+block_foreground_dev_servers = true
+require_sudo_askpass = true
+deny_patterns = ["rm -rf /", "git reset --hard", "curl .* \\| (ba|z)?sh"]
+force_ask_patterns = ["git push .* (main|master)", "prisma migrate", "coolify", "wrangler (deploy|delete)"]
+
+[languages.go]
+enabled = true
+gofmt = true
+go_vet = true
+ast_grep = false
+required_tools = ["gofmt", "go"]
+
+[rules]
+enabled = ["code-as-recipe", "solid-dry-kiss", "researcher-strict"]
+
+[telemetry]
+enabled = true
+max_file_mb = 10
+
+# --- Reserved for Phase 2 ---
+# [tdd]
+# mode = "off"
+# [spec_gate]
+# enabled = false
+# paths = ["docs/specs/"]
+# [breaker]
+# enabled = false
+# similarity_threshold = 0.80
+# [architecture]
+# preset = "hexagonal"

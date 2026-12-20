@@ -1,0 +1,60 @@
+package antigravity
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/pinedamg/orchestrAR/internal/core/domain"
+)
+
+func TestParsePreToolUseCommand(t *testing.T) {
+	raw := []byte(`{
+		"conversationId": "c-1",
+		"stepIdx": 4,
+		"cwd": "/tmp/ws",
+		"toolCall": {"id": "t-1", "name": "run_command", "args": {"CommandLine": "rm -rf /", "IsDaemon": false}}
+	}`)
+	ev, ok, err := ParsePreToolUse(raw)
+	if err != nil || !ok {
+		t.Fatalf("expected ok=true err=nil, got ok=%v err=%v", ok, err)
+	}
+	if ev.Kind != domain.EventPreCommand || ev.Command != "rm -rf /" {
+		t.Fatalf("unexpected event: %+v", ev)
+	}
+}
+
+func TestVirtualFileWriteAndEdits(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "main.go")
+	if err := os.WriteFile(path, []byte("package main\n\nfunc a() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	vf := BuildVirtualFile(ToolEditFile, map[string]any{
+		"Path": path,
+		"Edits": []any{
+			map[string]any{"Target": "func a() {}", "Replacement": "func a() {\n\tprintln(1)\n}"},
+		},
+	}, dir)
+
+	if !vf.Exists || vf.ExistingLines != 3 || vf.ProspectiveLines != 5 {
+		t.Fatalf("unexpected line counts: %+v", vf)
+	}
+	if !strings.Contains(vf.Content, "println(1)") {
+		t.Fatalf("expected updated content, got %q", vf.Content)
+	}
+}
+
+func TestRenderHookResponseMapsWarnToAllow(t *testing.T) {
+	var stderr bytes.Buffer
+	resp := RenderHookResponse(domain.WarnDecision("gofmt", "not formatted"), &stderr)
+	if resp.Decision != "allow" {
+		t.Fatalf("expected warn mapped to allow, got %q", resp.Decision)
+	}
+	if !strings.Contains(stderr.String(), "not formatted") {
+		t.Fatalf("expected warning on stderr, got %q", stderr.String())
+	}
+}

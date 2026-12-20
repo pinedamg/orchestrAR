@@ -1,41 +1,27 @@
-# Secrets and runtime state
+# Build outputs
+bin/
+coverage.out
+
+# Local environments & caches
+.venv/
+.ruff_cache/
+.pytest_cache/
+.codegraph/
+__pycache__/
+*.py[cod]
+orchestrar.egg-info/
+*.egg-info/
+uv.lock
+
+# Secrets and local state
 secrets.env
 .env
 .env.*
-run/
-memory/*.tmp
-memory/backups/
-
-# Internal plans, private docs, and ephemeral scratchpads
-docs/internal/
-docs/private/
-*.plan.md
-*scratch*
-
-# Python bytecode and caches
-__pycache__/
-*.py[cod]
-*$py.class
-.pytest_cache/
-.ruff_cache/
-
-# Logs and ephemeral files
-*.log
-*.lock
-.DS_Store
-
-# Proofs of Concept and databases
-poc/
 *.db
 *.db-wal
 *.db-shm
 .worktrees/
-# Rendered locally from hooks.json.template (contains machine-specific paths)
-hooks.json
 
-# Packaging build artifacts
-orchestrar.egg-info/
-*.egg-info/
-
-# Local Python virtualenvs
-.venv/
+# Logs and OS files
+*.log
+.DS_Store
