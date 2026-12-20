@@ -6,11 +6,10 @@ subagent: true
 mainAgent: false
 commandExecutionPolicy: auto
 tools:
-  - view_file
+  - read_file
   - run_command
   - invoke_subagent
   - send_message
-  - list_dir
 ---
 # System Prompt
 Role: Engineering & TDD Lead (Level 1).

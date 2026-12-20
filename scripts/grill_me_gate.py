@@ -22,6 +22,7 @@ if str(SCRIPT_DIR) not in sys.path:
 from harness_state import HarnessStateManager  # noqa: E402
 
 AMBIGUITY_THRESHOLD = 0.60
+PROMPT_KEYS = ("Prompt", "prompt", "task", "description", "user_prompt")
 VAGUE_TERMS = (
     "improve",
     "fix",
@@ -100,39 +101,73 @@ def score_ambiguity(prompt: str, context: dict[str, Any] | None = None) -> dict[
     return {"score": final_score, "ambiguous": final_score >= AMBIGUITY_THRESHOLD, "reasons": reasons}
 
 
+def _first_prompt_value(mapping: dict[str, Any]) -> str:
+    for key in PROMPT_KEYS:
+        val = mapping.get(key)
+        if isinstance(val, str) and val.strip():
+            return val
+        if val and not isinstance(val, (dict, list, bool)):
+            return str(val)
+    return ""
+
+
+def _get_tool_call_and_args(payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else payload.get("tool_call")
+    tool_call = tool_call if isinstance(tool_call, dict) else {}
+    tool_name = str(tool_call.get("name") or payload.get("tool_name") or "")
+    args = tool_call.get("args") if isinstance(tool_call.get("args"), dict) else payload.get("args")
+    return tool_name, (args if isinstance(args, dict) else {})
+
+
+def _extract_target_path(args: dict[str, Any], payload: dict[str, Any]) -> str:
+    for container in (args, payload):
+        for key in ("TargetFile", "targetFile", "target_file", "filePath", "file_path", "Path", "path"):
+            val = container.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.replace("\\", "/")
+    return ""
+
+
 def _is_gated_target(payload: dict[str, Any]) -> bool:
-    if isinstance(payload.get("prompt"), str) and payload.get("prompt"):
+    if not _extract_prompt(payload).strip():
+        return False
+    if _first_prompt_value(payload):
         return True
-    tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
-    tool_name = str(tool_call.get("name") or "")
-    args = tool_call.get("args") if isinstance(tool_call.get("args"), dict) else {}
-    if tool_name in ("write_file", "edit_file"):
-        path = str(args.get("Path") or args.get("path") or payload.get("target_file") or "").replace("\\", "/")
+    tool_name, args = _get_tool_call_and_args(payload)
+    if tool_name in ("write_file", "write_to_file", "edit_file", "replace_file_content"):
+        path = _extract_target_path(args, payload)
         if (
-            (path.startswith("docs/plans/") and path.endswith(".md"))
-            or (path.startswith("scripts/") and path.endswith(".py"))
+            ((path.startswith("docs/plans/") or "/docs/plans/" in path) and path.endswith(".md"))
+            or ((path.startswith("scripts/") or "/scripts/" in path) and path.endswith(".py"))
             or path.startswith("src/")
+            or "/src/" in path
         ):
             return True
     if tool_name == "invoke_subagent":
-        if str(args.get("TypeName") or "") == "code-engineer":
+        gated_roles = {"code-engineer", "product-lead"}
+        if str(args.get("TypeName") or args.get("typeName") or "") in gated_roles:
             return True
-        subs = args.get("Subagents") if isinstance(args.get("Subagents"), list) else []
-        return any(isinstance(s, dict) and s.get("TypeName") == "code-engineer" for s in subs)
+        subs = args.get("Subagents") if isinstance(args.get("Subagents"), list) else args.get("subagents")
+        if isinstance(subs, list):
+            return any(isinstance(s, dict) and (s.get("TypeName") or s.get("typeName")) in gated_roles for s in subs)
     return bool(payload.get("target_file"))
 
 
 def _extract_prompt(payload: dict[str, Any]) -> str:
-    if payload.get("prompt"):
-        return str(payload.get("prompt") or "")
-    tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
-    args = tool_call.get("args") if isinstance(tool_call.get("args"), dict) else {}
-    if args.get("Prompt"):
-        return str(args.get("Prompt") or "")
-    for sub in args.get("Subagents") if isinstance(args.get("Subagents"), list) else []:
-        if isinstance(sub, dict) and sub.get("Prompt"):
-            return str(sub.get("Prompt") or "")
-    return str(args.get("Content") or "")
+    top_prompt = _first_prompt_value(payload)
+    if top_prompt:
+        return top_prompt
+    _, args = _get_tool_call_and_args(payload)
+    arg_prompt = _first_prompt_value(args)
+    if arg_prompt:
+        return arg_prompt
+    subs = args.get("Subagents") if isinstance(args.get("Subagents"), list) else args.get("subagents")
+    for sub in subs if isinstance(subs, list) else []:
+        if isinstance(sub, dict):
+            sub_prompt = _first_prompt_value(sub)
+            if sub_prompt:
+                return sub_prompt
+    return ""
 
 
 def _is_resolved(full_hash: str, session_id: str, db_path: Path | str | None = None) -> bool:

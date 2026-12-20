@@ -19,7 +19,7 @@ if os.environ.get("EXTERNAL_AGENT_MANAGED") == "1":
 
 
 agnostic_autofix, ast_strict_checks, auto_heal, check_god_files = None, None, None, None
-code_quality_gate, ui_gate, validate_syntax, payload_utils = None, None, None, None
+code_quality_gate, grill_me_gate, ui_gate, validate_syntax, payload_utils = None, None, None, None, None
 WRITE_TOOLS = frozenset({"write_file", "write_to_file", "replace_file_content", "edit_file", "multi_replace_file_content"})
 
 for mod_name in (
@@ -28,6 +28,7 @@ for mod_name in (
     "auto_heal",
     "check_god_files",
     "code_quality_gate",
+    "grill_me_gate",
     "ui_gate",
     "validate_syntax",
     "payload_utils",
@@ -296,6 +297,11 @@ def handle_pre(payload: dict):
     for block in (_check_immutable_or_sensitive(target_file), _check_role_write_policy(_resolve_caller_role(payload), target_file)):
         if block:
             print(json.dumps(block))
+            return
+    if grill_me_gate:
+        gm_res = grill_me_gate.check_grill_me_gate(payload)
+        if gm_res.get("decision") == "deny":
+            print(json.dumps({"decision": "deny", "reason": gm_res.get("reason", "Blocked by Grill-Me gate")}))
             return
     for check in (
         lambda: run_tdd_red_lock_gate(tool_name, target_file, conv_id, strict_active),

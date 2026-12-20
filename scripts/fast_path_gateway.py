@@ -41,6 +41,11 @@ except ImportError:
     )
     from telemetry_manager import emit_telemetry
 
+try:
+    from orchestrar.core.heuristics_gateway import ZeroTokenGateway
+except ImportError:
+    ZeroTokenGateway = None  # type: ignore[assignment]
+
 _TASK_KEY_RE = re.compile(r"^  ([a-zA-Z0-9_-]+):\s*(?:#.*)?$")
 _TASK_DESC_RE = re.compile(r"^    desc:\s*(.+)$")
 
@@ -106,6 +111,38 @@ def _format_status(db_path: Path | str | None = None) -> dict[str, Any]:
     for sp in spans[:10]:
         lines.append(f"  SPAN {sp.get('span_id', '')}: {sp.get('parent_role', '')} -> {sp.get('agent_role', '')} [{sp.get('status', '')}]")
     return _fast_path_result(True, "status", 0, "\n".join(lines))
+
+
+def _format_doctor(db_path: Path | str | None = None) -> dict[str, Any]:
+    """Run zero-token deterministic environment and SQLite WAL health diagnostics."""
+    target = Path(db_path) if db_path else None
+    db_info = "ok"
+    try:
+        state = HarnessStateManager(target).get_live_dashboard_state()
+        db_info = f"ok ({state.get('db_size_bytes', 0)} bytes)"
+    except (sqlite3.Error, OSError, ValueError):
+        db_info = "unavailable"
+    hooks_ready = (_REPO_ROOT / "hooks.json").exists() or (_REPO_ROOT / "hooks.json.template").exists()
+    lines = [
+        "orchestrAR Doctor (0 tokens):",
+        f"  python: {sys.version.split()[0]}",
+        f"  scripts_dir: {'ok' if (_REPO_ROOT / 'scripts').is_dir() else 'missing'}",
+        f"  hooks_config: {'ok' if hooks_ready else 'missing'}",
+        f"  harness_db: {db_info}",
+    ]
+    return _fast_path_result(True, "doctor", 0, "\n".join(lines))
+
+
+def _format_plans() -> dict[str, Any]:
+    """List markdown plan files under docs/plans with zero LLM tokens."""
+    plans_dir = _REPO_ROOT / "docs" / "plans"
+    if not plans_dir.is_dir():
+        plans_dir = Path("docs/plans")
+    plan_files = sorted(p.name for p in plans_dir.glob("*.md")) if plans_dir.is_dir() else []
+    if not plan_files:
+        return _fast_path_result(True, "plans", 0, "No plans found in docs/plans.")
+    lines = ["Plans (docs/plans):"] + [f"  - docs/plans/{name}" for name in plan_files]
+    return _fast_path_result(True, "plans", 0, "\n".join(lines))
 
 
 def _parse_taskfile_tasks(taskfile_path: Path) -> list[tuple[str, str]]:
@@ -186,6 +223,15 @@ def _dispatch_rule(raw: str, db_path: Path | str | None) -> dict[str, Any]:
         return _format_agents_list()
     if lowered in {"help", "?"}:
         return _format_help()
+    if ZeroTokenGateway is not None:
+        gw_res = ZeroTokenGateway().evaluate(raw)
+        if gw_res.bypass_llm:
+            if gw_res.action == "run_doctor":
+                return _format_doctor(db_path)
+            if gw_res.action == "list_plans":
+                return _format_plans()
+            if gw_res.action == "show_status":
+                return _format_status(db_path)
     if lowered in {"status", "/status"}:
         return _format_status(db_path)
     if lowered in {"task --list", "tasks"}:

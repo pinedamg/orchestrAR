@@ -49,7 +49,7 @@ from subagent_lifecycle_helpers import (
     resolve_completing_role, apply_finish_transition, grant_hitl_token,
     process_hitl_pause, handle_unprovisioned_subagents
 )
-from epic4_lifecycle_bridge import evaluate_spawn_epic4, evaluate_tool_epic4, evaluate_finish_epic4
+from epic4_lifecycle_bridge import evaluate_grill_me_spawn, evaluate_spawn_epic4, evaluate_tool_epic4, evaluate_finish_epic4
 
 def load_state(path: Path) -> dict:
     return load_lifecycle_state(path, get_state_manager())
@@ -77,10 +77,15 @@ def handle_spawn(state_path: Path, payload: dict, conv_id: str) -> None:
                 if t_name and t_name not in allowed:
                     print(json.dumps({"decision": "deny", "reason": f"🛡️ HARNESS DAG TOPOLOGY GATE: Role '{caller_role}' is not allowed to spawn '{t_name}' directly."}))
                     return
-                prompt = sub.get("Prompt") or sub.get("prompt") or ""
+                prompt = sub.get("Prompt") or sub.get("prompt") or sub.get("task") or sub.get("description") or sub.get("user_prompt") or ""
                 if len(prompt.strip()) < 30:
                     print(json.dumps({"decision": "deny", "reason": f"🛡️ HARNESS DAG TOPOLOGY GATE: Spawn prompt for '{t_name}' is too brief (<30 chars). Provide clear, actionable context."}))
                     return
+
+    allowed_gm, gm_reason = evaluate_grill_me_spawn(payload, subagents)
+    if not allowed_gm:
+        print(json.dumps({"decision": "deny", "reason": gm_reason}))
+        return
 
     sm = get_state_manager()
     allowed_cb, cb_reason = check_spawn_circuit_breaker(sm, conv_id, subagents)

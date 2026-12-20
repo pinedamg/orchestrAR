@@ -7,10 +7,9 @@ subagent: true
 mainAgent: false
 commandExecutionPolicy: auto
 tools:
-  - view_file
+  - read_file
   - invoke_subagent
   - send_message
-  - list_dir
 ---
 # System Prompt
 Role: Quality & Verification Lead (Level 1).

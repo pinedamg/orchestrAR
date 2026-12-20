@@ -139,3 +139,28 @@ def evaluate_finish_epic4(sm: Any, conv_id: str, subagent_role: Optional[str], m
     except Exception as err:
         sys.stderr.write(f"[epic4_lifecycle_bridge] Finish eval notice: {err}\n")
         return True, ""
+
+
+def evaluate_grill_me_spawn(payload: Dict[str, Any], subagents: List[Any]) -> Tuple[bool, str]:
+    """Evaluates Grill-Me ambiguity gate for code-engineer and product-lead spawns."""
+    try:
+        gated_roles = {"code-engineer", "product-lead"}
+        items = subagents if isinstance(subagents, list) else []
+        roles = {str(s.get("TypeName") or s.get("typeName") or "") for s in items if isinstance(s, dict)}
+        tc = payload.get("toolCall") or payload.get("tool_call") or {}
+        args = (tc.get("args") if isinstance(tc, dict) else None) or payload.get("args") or {}
+        if isinstance(args, dict):
+            top_role = args.get("TypeName") or args.get("typeName")
+            if top_role:
+                roles.add(str(top_role))
+        if not (roles & gated_roles):
+            return True, ""
+        import grill_me_gate
+
+        res = grill_me_gate.check_grill_me_gate(payload)
+        if res.get("decision") == "deny":
+            return False, str(res.get("reason") or "Blocked by Grill-Me gate")
+        return True, ""
+    except Exception as err:
+        sys.stderr.write(f"[epic4_lifecycle_bridge] Grill-Me spawn eval notice: {err}\n")
+        return True, ""

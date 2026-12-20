@@ -1,12 +1,12 @@
 SHELL := /bin/bash
-TARGET_DIR ?= $(HOME)/.agents-orchestrar
+TARGET_DIR ?= $(HOME)/.agents
 REPO_DIR := $(shell pwd)
 PYTHON := python3
 PHOENIX_PORT ?= 6006
 PHOENIX_DB ?= $(HOME)/.agents/run/phoenix.db
 STATE_DB ?= $(HOME)/.agents/run/harness.db
 
-.PHONY: help test test-full benchmark-ab benchmark-e2e benchmark-vanilla benchmark-all lint install sync status diff clean hooks-install db-vacuum dashboard demo phoenix phoenix-stop phoenix-install phoenix-start phoenix-sync phoenix-resync
+.PHONY: help test test-full evals eval-harness eval-security verify benchmark-ab benchmark-e2e benchmark-vanilla benchmark-all lint install sync status diff clean hooks-install db-vacuum dashboard demo phoenix phoenix-stop phoenix-install phoenix-start phoenix-sync phoenix-resync
 
 help:
 	@echo "orchestrar commands:"
@@ -37,9 +37,22 @@ test: hooks.json
 	@echo "==> Running zero-token deterministic test suite..."
 	@$(PYTHON) -m unittest discover -s tests -t . -p "test_*.py"
 
-test-full: test
+eval-harness:
+	@echo "==> Running EPIC-3 harness evaluations..."
+	@$(PYTHON) scripts/evals_harness.py --suite all --json
+
+eval-security:
+	@echo "==> Running EPIC-3 security evaluations..."
+	@$(PYTHON) scripts/security_evals.py --json
+
+evals: eval-harness eval-security
+
+test-full: test evals
 	@echo "==> Running script regression tests..."
 	@$(PYTHON) -m unittest discover -s scripts -p "test_*.py"
+
+verify: lint test-full evals
+	@echo "==> Full harness verification completed."
 
 benchmark-ab:
 	@echo "==> Running automated A/B benchmark runner (Layer 1: Harness & Gates)..."

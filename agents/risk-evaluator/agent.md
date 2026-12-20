@@ -7,7 +7,7 @@ subagent: true
 mainAgent: false
 commandExecutionPolicy: auto
 tools:
-  - view_file
+  - read_file
   - send_message
 ---
 # System Prompt

@@ -5,10 +5,11 @@ model: inherit
 subagent: true
 mainAgent: false
 commandExecutionPolicy: auto
+permissionMode: acceptEdits
 tools:
-  - view_file
-  - write_to_file
-  - replace_file_content
+  - read_file
+  - write_file
+  - edit_file
   - run_command
   - send_message
 ---

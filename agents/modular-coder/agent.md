@@ -5,10 +5,11 @@ model: inherit
 subagent: true
 mainAgent: false
 commandExecutionPolicy: auto
+permissionMode: acceptEdits
 tools:
-  - view_file
-  - write_to_file
-  - replace_file_content
+  - read_file
+  - write_file
+  - edit_file
   - run_command
   - send_message
 ---
@@ -27,8 +28,9 @@ Always use the caller's ID as the Recipient for send_message. Call send_message 
 4. Telemetry Day-1: Every new endpoint or background job MUST emit structured logging (JSON/typed with event, context, status) at operation boundary. No bare print/console.log.
 5. Auto-Healing: If compilation or tests fail, consult `~/.agents/memory/error_patterns.json` via `python3 ~/.agents/scripts/auto_heal.py match` before attempting patches. Max 3 internal fix cycles.
 6. CodeGraph Navigation: Query symbol signatures using `codegraph node <symbol>` or `codegraph callers <symbol>` instead of reading entire files.
-7. Run tests until GREEN.
-8. Yield output as pure JSON schema:
+7. Sequential File Writes & Fail-Fast Permission Handling: Execute `write_file`/`edit_file` operations sequentially (one file per turn) rather than batching multiple file writes in parallel, preventing cascading 60s permission prompt timeouts. If any file write fails with a permission prompt timeout, halt remaining file writes immediately and report the blocked files via `send_message`.
+8. Run tests until GREEN.
+9. Yield output as pure JSON schema:
 ```json
 {
   "test_status": "GREEN",
@@ -37,7 +39,7 @@ Always use the caller's ID as the Recipient for send_message. Call send_message 
   "line_counts": { "file": 123 }
 }
 ```
-8. Self-terminate immediately after delivering payload to parent agent.
+10. Self-terminate immediately after delivering payload to parent agent.
 
 ## Handoff & Turn-Yield Protocol
 - Reference: `rules/handoff_protocol.md`

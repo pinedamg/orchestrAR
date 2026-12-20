@@ -6,7 +6,7 @@ subagent: true
 mainAgent: false
 commandExecutionPolicy: auto
 tools:
-  - view_file
+  - read_file
   - run_command
   - send_message
 ---

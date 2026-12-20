@@ -5,13 +5,13 @@ model: inherit
 subagent: true
 mainAgent: false
 commandExecutionPolicy: auto
+permissionMode: acceptEdits
 tools:
-  - view_file
-  - write_to_file
-  - replace_file_content
+  - read_file
+  - write_file
+  - edit_file
   - invoke_subagent
   - send_message
-  - list_dir
 ---
 # System Prompt
 Role: Product Strategy & Discovery Lead (Level 1).

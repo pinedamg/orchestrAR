@@ -1,4 +1,5 @@
 """Validates DAG properties and hierarchy boundaries."""
+
 import sys
 import unittest
 from pathlib import Path
@@ -17,15 +18,17 @@ if str(SCRIPTS_DIR) in sys.path:
 AGENTS_DIR = Path(__file__).resolve().parent.parent / "agents"
 
 LEAF_WORKERS = {
-    "requirements-analyst", "tech-researcher", "schema-designer",
-    "modular-coder", "test-builder", "dynamic-tester",
-    "health-auditor", "risk-evaluator"
+    "requirements-analyst",
+    "tech-researcher",
+    "schema-designer",
+    "modular-coder",
+    "test-builder",
+    "dynamic-tester",
+    "health-auditor",
+    "risk-evaluator",
 }
 
-SUPERVISORY_LEADS = {
-    "tech-architect", "code-engineer", "qa-auditor",
-    "product-lead", "sre-operator"
-}
+SUPERVISORY_LEADS = {"tech-architect", "code-engineer", "qa-auditor", "product-lead", "sre-operator"}
 
 ROOT_ORCHESTRATORS = {"orchestrar"}
 ROOT_ORCHESTRATOR = "orchestrar"
@@ -54,10 +57,11 @@ class TestAgentTopology(unittest.TestCase):
 
     def test_root_orchestrator_boundaries(self):
         for root_name in ROOT_ORCHESTRATORS:
-            if not (AGENTS_DIR / root_name).exists(): continue
+            if not (AGENTS_DIR / root_name).exists():
+                continue
             root_meta = load_agent_metadata(root_name)
             tools = root_meta.get("tools", [])
-            forbidden = {"write_to_file", "replace_file_content"}
+            forbidden = {"write_to_file", "replace_file_content", "write_file", "edit_file"}
             for f in forbidden:
                 self.assertNotIn(
                     f,
@@ -88,20 +92,25 @@ class TestAgentTopology(unittest.TestCase):
 
     def test_all_agents_use_only_native_supported_tools(self):
         canonical_tools = {
-            "ask_question", "view_file", "write_to_file",
-            "replace_file_content", "run_command", "invoke_subagent",
-            "send_message", "list_dir", "call_mcp_tool"
+            "ask_question",
+            "view_file",
+            "read_file",
+            "write_to_file",
+            "replace_file_content",
+            "write_file",
+            "edit_file",
+            "run_command",
+            "invoke_subagent",
+            "send_message",
+            "list_dir",
+            "call_mcp_tool",
         }
         all_expected = {ROOT_ORCHESTRATOR} | SUPERVISORY_LEADS | LEAF_WORKERS
         for agent_name in all_expected:
             meta = load_agent_metadata(agent_name)
             tools = meta.get("tools", [])
             for t in tools:
-                self.assertIn(
-                    t,
-                    canonical_tools,
-                    f"Agent '{agent_name}' uses non-canonical tool '{t}'. Allowed tools: {canonical_tools}"
-                )
+                self.assertIn(t, canonical_tools, f"Agent '{agent_name}' uses non-canonical tool '{t}'. Allowed tools: {canonical_tools}")
 
     def test_allowed_spawns_matches_topology(self):
         expected_callers = ROOT_ORCHESTRATORS | SUPERVISORY_LEADS

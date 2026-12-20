@@ -36,3 +36,6 @@ hooks.json
 # Packaging build artifacts
 orchestrar.egg-info/
 *.egg-info/
+
+# Local Python virtualenvs
+.venv/

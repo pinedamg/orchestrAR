@@ -5,10 +5,11 @@ model: inherit
 subagent: true
 mainAgent: false
 commandExecutionPolicy: auto
+permissionMode: acceptEdits
 tools:
-  - view_file
-  - write_to_file
-  - replace_file_content
+  - read_file
+  - write_file
+  - edit_file
   - run_command
   - send_message
 ---
@@ -23,7 +24,7 @@ Always use the caller's ID as the Recipient for send_message. Call send_message 
 
 1. Write tests using the native test runner of the current stack (detect from project config files).
 2. Execute the test using `run_command` (or `rtk test ...`). Confirm it FAILS for the expected reason (RED).
-3. Do NOT write implementation code.
+3. Do NOT write implementation code. Execute `write_file`/`edit_file` sequentially (one file per turn); on any permission prompt timeout, stop immediately and report via `send_message`.
 4. Yield output as pure JSON schema:
 ```json
 {

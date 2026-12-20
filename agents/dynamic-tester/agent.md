@@ -8,7 +8,7 @@ mainAgent: false
 commandExecutionPolicy: auto
 tools:
   - run_command
-  - view_file
+  - read_file
   - send_message
   - call_mcp_tool
 ---

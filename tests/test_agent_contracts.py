@@ -32,8 +32,11 @@ REQUIRED_FIELDS = {
 SYSTEM_KNOWN_TOOLS = {
     "ask_question",
     "view_file",
+    "read_file",
     "write_to_file",
     "replace_file_content",
+    "write_file",
+    "edit_file",
     "run_command",
     "send_message",
     "invoke_subagent",
@@ -43,6 +46,8 @@ SYSTEM_KNOWN_TOOLS = {
     "list_resources",
     "manage_task",
 }
+
+WRITE_CAPABLE_AGENTS = {"modular-coder", "test-builder", "schema-designer", "product-lead"}
 
 
 def parse_frontmatter(path: Path) -> tuple[dict, str]:
@@ -76,8 +81,23 @@ class TestAgentContracts(unittest.TestCase):
 
             for tool in meta["tools"]:
                 self.assertIn(tool, SYSTEM_KNOWN_TOOLS, f"Unknown tool '{tool}' in {agent_file}")
+            self.assertEqual(len(meta["tools"]), len(set(meta["tools"])), f"Duplicate tools in {agent_file}")
+            for legacy_alias in ("list_dir", "view_file", "write_to_file", "replace_file_content"):
+                self.assertNotIn(
+                    legacy_alias,
+                    meta["tools"],
+                    f"Legacy/conflicting tool alias '{legacy_alias}' must not be present in {agent_file}",
+                )
 
             expected_name = agent_file.parent.name
+            if expected_name in WRITE_CAPABLE_AGENTS:
+                self.assertEqual(
+                    meta.get("permissionMode"),
+                    "acceptEdits",
+                    f"Write-capable agent '{expected_name}' must declare permissionMode: acceptEdits",
+                )
+                for req_tool in ("write_file", "edit_file"):
+                    self.assertIn(req_tool, meta["tools"], f"Write-capable agent '{expected_name}' missing '{req_tool}'")
             self.assertEqual(
                 meta["name"],
                 expected_name,
@@ -164,6 +184,24 @@ class TestAgentContracts(unittest.TestCase):
             else:
                 self.assertEqual(MODEL_ROUTING_CONFIG[agent], "inherit")
                 self.assertEqual(routing, {"default": "inherit", "fallback": None})
+
+    def test_post_tool_telemetry_cli_outputs_empty_json_object(self):
+        import json
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            env = {**os.environ, "HARNESS_TELEMETRY_DB": str(Path(tmpdir) / "telemetry.db")}
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "tool_telemetry_gate.py")],
+                input=json.dumps({"conversationId": "c1", "toolCall": {"name": "read_file", "args": {}}}),
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, f"tool_telemetry_gate CLI failed: {proc.stderr}")
+            self.assertEqual(json.loads(proc.stdout.strip()), {})
 
 
 if __name__ == "__main__":
