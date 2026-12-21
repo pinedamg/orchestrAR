@@ -32,6 +32,7 @@ type RuleCompiler interface {
 // TelemetryEntry is a single structured record written to the event sink.
 type TelemetryEntry struct {
 	TS             string              `json:"ts"`
+	Repo           string              `json:"repo,omitempty"`
 	ConversationID string              `json:"conversation_id,omitempty"`
 	StepIdx        int                 `json:"step_idx,omitempty"`
 	Rule           string              `json:"rule"`
@@ -44,4 +45,34 @@ type TelemetryEntry struct {
 // EventSink persists governance telemetry entries.
 type EventSink interface {
 	Record(entry TelemetryEntry) error
+}
+
+// TDDState tracks the most recent verified RED test failure for a session/repo.
+type TDDState struct {
+	RedAtUnix int64  `json:"red_at_unix"`
+	Command   string `json:"command"`
+	Error     string `json:"error,omitempty"`
+}
+
+// BreakerState tracks stagnant repeated actions and git digest for a session/repo.
+type BreakerState struct {
+	StagnantCount int      `json:"stagnant_count"`
+	LastDigest    string   `json:"last_digest,omitempty"`
+	RecentActions []string `json:"recent_actions,omitempty"`
+}
+
+// SessionState stores lightweight per-(repo, conversation) governance state.
+type SessionState struct {
+	RepoRoot       string        `json:"repo_root"`
+	ConversationID string        `json:"conversation_id"`
+	UpdatedAtUnix  int64         `json:"updated_at_unix"`
+	TDD            *TDDState     `json:"tdd,omitempty"`
+	Breaker        *BreakerState `json:"breaker,omitempty"`
+}
+
+// StateStore persists per-session governance state using atomic JSON files.
+type StateStore interface {
+	Load(repoRoot, convID string) (SessionState, error)
+	Save(st SessionState) error
+	ListByRepo(repoRoot string) ([]SessionState, error)
 }

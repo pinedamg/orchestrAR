@@ -40,6 +40,7 @@ func TestDispatcherPrecedenceAndTelemetry(t *testing.T) {
 	got := d.Evaluate(context.Background(), domain.Event{
 		Kind:           domain.EventPreWrite,
 		Mode:           domain.ModeHook,
+		CWD:            "/tmp/repo",
 		ConversationID: "conv-1",
 		StepIdx:        3,
 	})
@@ -50,7 +51,17 @@ func TestDispatcherPrecedenceAndTelemetry(t *testing.T) {
 	if len(sink.entries) != 1 {
 		t.Fatalf("expected 1 telemetry entry, got %d", len(sink.entries))
 	}
-	if sink.entries[0].ConversationID != "conv-1" || sink.entries[0].StepIdx != 3 {
+	if sink.entries[0].ConversationID != "conv-1" || sink.entries[0].StepIdx != 3 || sink.entries[0].Repo != "/tmp/repo" {
 		t.Fatalf("unexpected telemetry metadata: %+v", sink.entries[0])
+	}
+
+	// ModeCheck should not pollute hook telemetry.
+	_ = d.Evaluate(context.Background(), domain.Event{
+		Kind: domain.EventCheck,
+		Mode: domain.ModeCheck,
+		CWD:  "/tmp/repo",
+	})
+	if len(sink.entries) != 1 {
+		t.Fatalf("expected ModeCheck not to record telemetry, got %d entries", len(sink.entries))
 	}
 }

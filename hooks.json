@@ -12,6 +12,18 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./bin/orchestrar hook --post-test",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

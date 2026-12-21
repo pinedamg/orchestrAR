@@ -58,3 +58,20 @@ func TestRenderHookResponseMapsWarnToAllow(t *testing.T) {
 		t.Fatalf("expected warning on stderr, got %q", stderr.String())
 	}
 }
+
+func TestParsePostToolUse(t *testing.T) {
+	raw := []byte(`{
+		"conversationId": "c-2",
+		"stepIdx": 5,
+		"cwd": "/tmp/ws",
+		"error": "exit status 1",
+		"toolCall": {"id": "t-2", "name": "run_command", "args": {"CommandLine": "go test ./..."}}
+	}`)
+	ev, ok, err := ParsePostToolUse(raw)
+	if err != nil || !ok {
+		t.Fatalf("expected ok=true err=nil, got ok=%v err=%v", ok, err)
+	}
+	if ev.Kind != domain.EventPostCommand || ev.ToolError != "exit status 1" || ev.Command != "go test ./..." {
+		t.Fatalf("unexpected post event: %+v", ev)
+	}
+}

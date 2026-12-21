@@ -43,6 +43,41 @@ func TestHookPreCommandDenyAndForceAsk(t *testing.T) {
 	}
 }
 
+func TestHookPostTestAlwaysOutputsEmptyJSONAndUnlocksRedLock(t *testing.T) {
+	repo := t.TempDir()
+	dataDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "src", "app_test.go"), []byte("package src\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	postPayload := `{"conversationId":"c-tdd","stepIdx":2,"cwd":"` + repo + `","error":"exit status 1","toolCall":{"id":"t2","name":"run_command","args":{"CommandLine":"go test ./..."}}}`
+	var out, errBuf bytes.Buffer
+	code := run([]string{"--data-dir", dataDir, "hook", "--post-test"}, strings.NewReader(postPayload), &out, &errBuf)
+	if code != 0 || out.String() != "{}\n" {
+		t.Fatalf("expected exit 0 and {}\n, got code=%d out=%q err=%s", code, out.String(), errBuf.String())
+	}
+
+	// Verify state command sees ACTIVE TDD RED-Lock.
+	orig, _ := os.Getwd()
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	out.Reset()
+	if c := run([]string{"--data-dir", dataDir, "state"}, strings.NewReader(""), &out, &errBuf); c != 0 || !strings.Contains(out.String(), "ACTIVE") {
+		t.Fatalf("expected ACTIVE state, got code=%d out=%q", c, out.String())
+	}
+
+	out.Reset()
+	if c := run([]string{"--data-dir", dataDir, "metrics"}, strings.NewReader(""), &out, &errBuf); c != 0 || !strings.Contains(out.String(), "total_events:") {
+		t.Fatalf("expected metrics output, got code=%d out=%q", c, out.String())
+	}
+}
+
 func TestInitAndSyncCommands(t *testing.T) {
 	dir := t.TempDir()
 	orig, _ := os.Getwd()

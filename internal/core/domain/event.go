@@ -7,9 +7,10 @@ const ProtocolVersion = 1
 type EventKind string
 
 const (
-	EventPreWrite   EventKind = "pre_write"
-	EventPreCommand EventKind = "pre_command"
-	EventCheck      EventKind = "check"
+	EventPreWrite    EventKind = "pre_write"
+	EventPreCommand  EventKind = "pre_command"
+	EventPostCommand EventKind = "post_command"
+	EventCheck       EventKind = "check"
 )
 
 // ExecutionMode distinguishes interactive PreToolUse hooks from fail-closed CI checks.
@@ -41,5 +42,6 @@ type Event struct {
 	ToolName        string        `json:"tool_name,omitempty"`
 	Command         string        `json:"command,omitempty"`
 	IsDaemon        bool          `json:"is_daemon,omitempty"`
+	ToolError       string        `json:"tool_error,omitempty"`
 	VirtualFile     *VirtualFile  `json:"virtual_file,omitempty"`
 }

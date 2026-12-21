@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/pinedamg/orchestrAR/internal/adapters/config"
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
 )
 
@@ -164,24 +165,5 @@ func (a *Adapter) isRequired(tool string) bool {
 }
 
 func findBinary(name string) string {
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if dir == "" {
-			continue
-		}
-		normDir := filepath.ToSlash(dir)
-		if strings.Contains(normDir, ".gemini/antigravity-cli/bin") {
-			continue
-		}
-		candidate := filepath.Join(dir, name)
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-			return candidate
-		}
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		candidate := filepath.Join(home, ".local", "go", "bin", name)
-		if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-			return candidate
-		}
-	}
-	return ""
+	return config.FindToolBinary(name)
 }

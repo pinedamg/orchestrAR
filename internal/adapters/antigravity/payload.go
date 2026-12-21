@@ -16,7 +16,7 @@ const (
 	ToolRunCommand         = "run_command"
 )
 
-// ToolCall represents the nested toolCall object inside Antigravity's PreToolUse payload.
+// ToolCall represents the nested toolCall object inside Antigravity's hook payloads.
 type ToolCall struct {
 	ID   string         `json:"id"`
 	Name string         `json:"name"`
@@ -34,6 +34,21 @@ type PreToolUsePayload struct {
 	HookEventName         string   `json:"hookEventName"`
 	CWD                   string   `json:"cwd"`
 	StepIdx               int      `json:"stepIdx"`
+	ToolCall              ToolCall `json:"toolCall"`
+}
+
+// PostToolUsePayload mirrors Antigravity hooks.md PostToolUse stdin contract (includes error, never result).
+type PostToolUsePayload struct {
+	ConversationID        string   `json:"conversationId"`
+	WorkspacePaths        []string `json:"workspacePaths"`
+	TranscriptPath        string   `json:"transcriptPath"`
+	ArtifactDirectoryPath string   `json:"artifactDirectoryPath"`
+	ModelName             string   `json:"modelName"`
+	LastUserInput         string   `json:"lastUserInput"`
+	HookEventName         string   `json:"hookEventName"`
+	CWD                   string   `json:"cwd"`
+	StepIdx               int      `json:"stepIdx"`
+	Error                 string   `json:"error"`
 	ToolCall              ToolCall `json:"toolCall"`
 }
 
@@ -85,6 +100,38 @@ func ParsePreToolUse(raw []byte) (domain.Event, bool, error) {
 	default:
 		return ev, false, nil
 	}
+}
+
+// ParsePostToolUse decodes Antigravity PostToolUse stdin JSON into a post_command Event.
+// Only run_command calls are tracked; other tools return ok=false.
+func ParsePostToolUse(raw []byte) (domain.Event, bool, error) {
+	if len(raw) == 0 {
+		return domain.Event{}, false, nil
+	}
+	var p PostToolUsePayload
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return domain.Event{}, false, fmt.Errorf("decode post-tool payload: %w", err)
+	}
+	if p.ToolCall.Name != ToolRunCommand {
+		return domain.Event{}, false, nil
+	}
+	cmd := firstString(p.ToolCall.Args, "CommandLine", "commandLine", "command")
+	if cmd == "" {
+		return domain.Event{}, false, nil
+	}
+	return domain.Event{
+		ProtocolVersion: domain.ProtocolVersion,
+		Kind:            domain.EventPostCommand,
+		Mode:            domain.ModeHook,
+		CWD:             p.CWD,
+		ConversationID:  p.ConversationID,
+		TranscriptPath:  p.TranscriptPath,
+		StepIdx:         p.StepIdx,
+		ToolName:        p.ToolCall.Name,
+		Command:         cmd,
+		IsDaemon:        firstBool(p.ToolCall.Args, "IsDaemon", "isDaemon"),
+		ToolError:       p.Error,
+	}, true, nil
 }
 
 // RenderHookResponse converts a domain.Decision into Antigravity's strict PreToolUse stdout JSON.

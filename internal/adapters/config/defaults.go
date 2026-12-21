@@ -3,13 +3,16 @@ package config
 import "github.com/pinedamg/orchestrAR/internal/core/domain"
 
 const (
-	ConfigFileName        = "orchestrar.toml"
-	CurrentConfigVersion  = 2
-	DefaultMaxFileLines   = 400
-	DefaultMaxTSXLines    = 450
-	DefaultLegacyMaxDelta = 30
-	DefaultTelemetryMaxMB = 10
-	DefaultHarnessTimeout = 2000
+	ConfigFileName         = "orchestrar.toml"
+	CurrentConfigVersion   = 2
+	DefaultMaxFileLines    = 400
+	DefaultMaxTSXLines     = 450
+	DefaultLegacyMaxDelta  = 30
+	DefaultTelemetryMaxMB  = 10
+	DefaultHarnessTimeout  = 2000
+	DefaultRedWindowSec    = 600
+	DefaultBreakerSim      = 0.80
+	DefaultBreakerMaxTurns = 3
 )
 
 // DefaultConfig returns zero-config defaults used when orchestrar.toml is absent.
@@ -69,11 +72,39 @@ func DefaultConfig() domain.Config {
 			MaxFileMB: DefaultTelemetryMaxMB,
 		},
 		TDD: domain.TDDConfig{
-			Mode: "off",
+			Mode:                 "red-lock",
+			RedWindowSeconds:     DefaultRedWindowSec,
+			RequireRealFailure:   true,
+			RequireExistingTests: true,
+			ProdPaths:            []string{"cmd/", "internal/", "src/", "app/", "lib/"},
+			TestCommandPatterns: []string{
+				"go test",
+				"pytest",
+				"python -m unittest",
+				"python3 -m unittest",
+				"rspec",
+				"bundle exec rspec",
+				"vitest",
+				"jest",
+				"npm test",
+				"pnpm test",
+				"bun test",
+				"cargo test",
+			},
+			SkipEnv: "SKIP_TDD_RED_LOCK",
+		},
+		SpecGate: domain.SpecGateConfig{
+			Enabled:          false,
+			Paths:            []string{"docs/specs/", "docs/plans/"},
+			RequiredSections: []string{"Use Cases", "Acceptance Criteria"},
+			ProdPaths:        []string{"cmd/", "internal/", "src/", "app/", "lib/"},
+			SkipEnv:          "ORCHESTRAR_SKIP_SPEC",
 		},
 		Breaker: domain.BreakerConfig{
 			Enabled:             false,
-			SimilarityThreshold: 0.80,
+			SimilarityThreshold: DefaultBreakerSim,
+			MaxStagnantTurns:    DefaultBreakerMaxTurns,
+			Action:              string(domain.DecisionDeny),
 		},
 	}
 }

@@ -9,10 +9,10 @@ type Config struct {
 	Rules        RulesConfig        `toml:"rules"`
 	Harnesses    HarnessesConfig    `toml:"harnesses"`
 	Telemetry    TelemetryConfig    `toml:"telemetry"`
-	TDD          TDDConfig          `toml:"tdd"`          // Reserved Phase 2
-	SpecGate     SpecGateConfig     `toml:"spec_gate"`    // Reserved Phase 2
-	Breaker      BreakerConfig      `toml:"breaker"`      // Reserved Phase 2
-	Architecture ArchitectureConfig `toml:"architecture"` // Reserved Phase 2
+	TDD          TDDConfig          `toml:"tdd"`
+	SpecGate     SpecGateConfig     `toml:"spec_gate"`
+	Breaker      BreakerConfig      `toml:"breaker"`
+	Architecture ArchitectureConfig `toml:"architecture"` // Reserved Phase 2B
 }
 
 // LimitsConfig defines line-count budgets for code files.
@@ -71,24 +71,35 @@ type TelemetryConfig struct {
 	MaxFileMB int  `toml:"max_file_mb"`
 }
 
-// TDDConfig is reserved for Phase 2 (red-lock / mutation modes).
+// TDDConfig configures stateful TDD RED-Lock governance.
 type TDDConfig struct {
-	Mode string `toml:"mode"`
+	Mode                 string   `toml:"mode"`
+	RedWindowSeconds     int      `toml:"red_window_seconds"`
+	RequireRealFailure   bool     `toml:"require_real_failure"`
+	RequireExistingTests bool     `toml:"require_existing_tests"`
+	ProdPaths            []string `toml:"prod_paths"`
+	TestCommandPatterns  []string `toml:"test_command_patterns"`
+	SkipEnv              string   `toml:"skip_env"`
 }
 
-// SpecGateConfig is reserved for Phase 2 (Use Cases / User Journeys gate).
+// SpecGateConfig configures the BDD Use-Case/Acceptance-Criteria artifact gate.
 type SpecGateConfig struct {
-	Enabled bool     `toml:"enabled"`
-	Paths   []string `toml:"paths"`
+	Enabled          bool     `toml:"enabled"`
+	Paths            []string `toml:"paths"`
+	RequiredSections []string `toml:"required_sections"`
+	ProdPaths        []string `toml:"prod_paths"`
+	SkipEnv          string   `toml:"skip_env"`
 }
 
-// BreakerConfig is reserved for Phase 2 (semantic loop circuit breaker).
+// BreakerConfig configures the semantic non-convergence circuit breaker.
 type BreakerConfig struct {
 	Enabled             bool    `toml:"enabled"`
 	SimilarityThreshold float64 `toml:"similarity_threshold"`
+	MaxStagnantTurns    int     `toml:"max_stagnant_turns"`
+	Action              string  `toml:"action"`
 }
 
-// ArchitectureConfig is reserved for Phase 2 (hexagonal / clean presets).
+// ArchitectureConfig is reserved for Phase 2B (hexagonal / clean presets).
 type ArchitectureConfig struct {
 	Preset string `toml:"preset"`
 }

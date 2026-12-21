@@ -1,11 +1,14 @@
 package telemetry
 
 import (
+	"bufio"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
+	"github.com/pinedamg/orchestrAR/internal/adapters/config"
 	"github.com/pinedamg/orchestrAR/internal/core/ports"
 )
 
@@ -22,15 +25,14 @@ type JSONLSink struct {
 	maxSize int64
 }
 
-// DefaultEventsPath resolves $PLUGIN_DATA/events.jsonl or falls back to ~/.cache/orchestrar/events.jsonl.
+// EventsPath resolves the events.jsonl path for the given data directory override.
+func EventsPath(dataDir string) string {
+	return filepath.Join(config.ResolvePluginDataDir(dataDir), eventsFileName)
+}
+
+// DefaultEventsPath resolves $PLUGIN_DATA/events.jsonl using the unified data-dir resolver.
 func DefaultEventsPath() string {
-	if pluginData := os.Getenv("PLUGIN_DATA"); pluginData != "" {
-		return filepath.Join(pluginData, eventsFileName)
-	}
-	if cacheDir, err := os.UserCacheDir(); err == nil {
-		return filepath.Join(cacheDir, "orchestrar", eventsFileName)
-	}
-	return filepath.Join(os.TempDir(), "orchestrar", eventsFileName)
+	return EventsPath("")
 }
 
 // NewJSONLSink creates a JSONLSink targeting path with size-based rotation.
@@ -72,4 +74,33 @@ func (s *JSONLSink) Record(entry ports.TelemetryEntry) error {
 	defer func() { _ = f.Close() }()
 	_, err = f.Write(line)
 	return err
+}
+
+// ReadEvents reads JSONL telemetry entries from path, skipping malformed lines
+// and returning an empty slice if the file does not exist yet.
+func ReadEvents(path string) ([]ports.TelemetryEntry, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+
+	var out []ports.TelemetryEntry
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var entry ports.TelemetryEntry
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out, scanner.Err()
 }

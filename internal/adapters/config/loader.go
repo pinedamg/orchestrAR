@@ -77,6 +77,27 @@ required_tools = ["gofmt", "go"]
 [rules]
 enabled = ["code-as-recipe", "solid-dry-kiss", "researcher-strict"]
 
+[tdd]
+mode = "red-lock"                # off | red-lock
+red_window_seconds = 600
+require_real_failure = true
+require_existing_tests = true
+prod_paths = ["cmd/", "internal/", "src/", "app/", "lib/"]
+skip_env = "SKIP_TDD_RED_LOCK"
+
+[spec_gate]
+enabled = false
+paths = ["docs/specs/", "docs/plans/"]
+required_sections = ["Use Cases", "Acceptance Criteria"]
+prod_paths = ["cmd/", "internal/", "src/", "app/", "lib/"]
+skip_env = "ORCHESTRAR_SKIP_SPEC"
+
+[breaker]
+enabled = false
+similarity_threshold = 0.80
+max_stagnant_turns = 3
+action = "deny"                  # deny | warn
+
 # [[harnesses.external]]
 # name = "custom-example"
 # enabled = false
@@ -88,15 +109,7 @@ enabled = ["code-as-recipe", "solid-dry-kiss", "researcher-strict"]
 enabled = true
 max_file_mb = 10
 
-# --- Reserved for Phase 2 ---
-# [tdd]
-# mode = "off" # off | red-lock | red-lock+mutation
-# [spec_gate]
-# enabled = false
-# paths = ["docs/specs/"]
-# [breaker]
-# enabled = false
-# similarity_threshold = 0.80
+# --- Reserved for Phase 2B ---
 # [architecture]
 # preset = "hexagonal" # hexagonal | clean | custom
 `

@@ -8,38 +8,44 @@ A thin, configurable, deterministic governance plugin and harness manager for **
 
 ## Quickstart
 
+`Taskfile.yml` provides convenient shortcuts via [`go-task`](https://taskfile.dev/) (optional for OSS contributors; every command also runs with plain `go`):
+
 ```bash
-make build              # CGO_ENABLED=0 go build -o bin/orchestrar ./cmd/orchestrar
-make test               # go test -count=1 ./...
-make lint               # go vet + gofmt
+task build              # or: CGO_ENABLED=0 go build -o bin/orchestrar ./cmd/orchestrar
+task test               # or: go test -count=1 ./...
+task lint               # or: go vet ./... && gofmt -l cmd internal
 ./bin/orchestrar init   # Create starter orchestrar.toml
 ./bin/orchestrar sync   # Compile enabled rules into .agents/rules/orchestrar-*.md
 ./bin/orchestrar check  # Fail-closed check for lefthook / CI
 ```
 
-Install as an Antigravity plugin:
+Install or refresh as an Antigravity plugin:
 
 ```bash
 agy plugin validate . --strict --json
 agy plugin install .
+task refresh            # Rebuilds bin/orchestrar and updates static plugin copy
 ```
 
-> **Note:** Until prebuilt binaries ship via GoReleaser, run `make build` before or after installing the plugin so `./bin/orchestrar` (invoked by `hooks.json`) exists.
+> **Note:** Until prebuilt binaries ship via GoReleaser, run `task build` (or `CGO_ENABLED=0 go build -o bin/orchestrar ./cmd/orchestrar`) and `task refresh` so `~/.gemini/config/plugins/orchestrar/bin/orchestrar` stays up to date.
 
-## What's Included (Walking Skeleton)
+## What's Included
 
 - **`line_budget`:** enforces `max_file_lines`, `max_tsx_lines`, and legacy `+delta` vs. `git HEAD`.
 - **`shell_safety`:** denies destructive commands, `git commit --no-verify`/`-n`, `core.hooksPath` overrides, foreground dev servers, and `sudo` without `-A`; emits native `force_ask` for irreversible commands (`git push main`, `--force`, `prisma migrate`, `coolify`, `wrangler deploy`).
+- **`tdd_red_lock` (enabled by default: `mode = "red-lock"`):** tracks real test failures via `PostToolUse` (`run_command`) in `$PLUGIN_DATA/state/` and blocks production writes in repos with existing tests until a failing test (RED) is recorded. Set `SKIP_TDD_RED_LOCK=1` for pure refactors or `mode = "off"` to disable.
+- **`bdd_spec_gate` (opt-in):** requires a Markdown spec under `docs/specs/` or `docs/plans/` with `## Use Cases` and `## Acceptance Criteria` before creating new production files (`ORCHESTRAR_SKIP_SPEC=1` to bypass).
+- **`semantic_breaker` (opt-in, zero-cost when off):** detects stagnant similar actions against unchanged `git status` digests using Jaccard k-shingles.
 - **`command` external harness:** executes user-configured scripts/binaries via `Event` JSON (`stdin`) → `Decision` JSON (`stdout`). See [docs/protocol/harness-v1.md](docs/protocol/harness-v1.md).
-- **Go adapter (`languages.go`):** wraps `gofmt` (in-memory virtual file via `stdin`), `go vet ./...`, and optional `ast-grep`.
+- **Go adapter (`languages.go`):** wraps `gofmt` (in-memory virtual file via `stdin`), `go vet ./...` (`check` mode only), and optional `ast-grep`.
 - **Rule compiler (`orchestrar sync`):** embeds and syncs `code-as-recipe`, `solid-dry-kiss`, and `researcher-strict` into `.agents/rules/`.
-- **Telemetry:** append-only `$PLUGIN_DATA/events.jsonl` (`ts`, `rule`, `decision`, `reason`, `latency_ms`, `tool_missing`).
+- **Inspection & Telemetry:** append-only `$PLUGIN_DATA/events.jsonl` plus read-only `orchestrar status`, `state`, `health`, and `metrics` (or `task status` / `state` / `health` / `metrics`).
 
 ## Defense in Depth (Fail-Open Mitigation)
 
 Antigravity user/workspace hooks are synchronous and **fail-open** on errors or timeouts. `orchestrAR` pairs:
-1. **`PreToolUse` (`./bin/orchestrar hook --pre`)** for immediate pre-write feedback.
-2. **`lefthook.yml` / CI (`./bin/orchestrar check`)** as the **fail-closed** backstop.
+1. **`PreToolUse` / `PostToolUse`** (`./bin/orchestrar hook --pre` / `--post-test`) for immediate feedback and state tracking.
+2. **`lefthook.yml` / CI (`./bin/orchestrar check`)** as the **fail-closed** backstop (stateless harnesses only; `tdd_red_lock`, `bdd_spec_gate`, and `semantic_breaker` never block CI).
 
 ## Language Adapter Roadmap
 
