@@ -1,6 +1,7 @@
 {
   "name": "orchestrar",
   "version": "2.0.0",
+  "logo": "assets/logo.svg",
   "author": {
     "name": "orchestrAR Contributors"
   },

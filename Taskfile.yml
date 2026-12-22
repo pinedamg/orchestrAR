@@ -82,6 +82,12 @@ tasks:
     cmds:
       - ./{{.BIN}} metrics
 
+  report:
+    desc: Generate session token spend + governance report (Markdown; pass CLI_ARGS="--html report.html")
+    deps: [build]
+    cmds:
+      - ./{{.BIN}} report {{.CLI_ARGS}}
+
   refresh:
     desc: Build bin/orchestrar and refresh installed Antigravity plugin copy
     deps: [build]
@@ -93,6 +99,8 @@ tasks:
           mkdir -p "{{.PLUGIN_DIR}}/bin"
           cp -f {{.BIN}} "{{.PLUGIN_DIR}}/bin/orchestrar"
           cp -f hooks.json plugin.json orchestrar.toml "{{.PLUGIN_DIR}}/"
+          rm -rf "{{.PLUGIN_DIR}}/assets" "{{.PLUGIN_DIR}}/skills" "{{.PLUGIN_DIR}}/workflows"
+          cp -R assets skills workflows "{{.PLUGIN_DIR}}/"
           echo "Refreshed static plugin copy at {{.PLUGIN_DIR}}"
         else
           agy plugin install .

@@ -20,9 +20,9 @@ For third-party harnesses without modifying Go code, implement the [Harness Prot
 
 ## Adding a LanguageAdapter
 
-1. Implement `ports.LanguageAdapter` (`Name`, `Detect`, `PreWrite`, `ArchCheck`, `TestCommand`) under `internal/adapters/languages/<lang>/`.
+1. Implement `ports.LanguageAdapter` (`Name`, `Detect`, `PreWrite`, `ArchCheck`, `TestCommand`) under `internal/adapters/languages/<lang>/`, reusing helpers in `internal/adapters/languages/common/`.
 2. In `hook` mode, missing optional binaries must return `allow` with `ToolMissing` set. In `check` mode, fail when the tool is in `required_tools`.
-3. Roadmap order: **Go → Python → Ruby → TypeScript**.
+3. Current built-in adapters: **Go, Python, Ruby, TypeScript/JS**. Register new adapters in `cmd/orchestrar/wiring.go` and `internal/adapters/inspect/helpers.go`.
 
 ## Checks Before PR
 

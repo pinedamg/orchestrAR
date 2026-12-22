@@ -100,3 +100,83 @@ func TestInitAndSyncCommands(t *testing.T) {
 		t.Fatalf("expected synced rule file: %v", err)
 	}
 }
+
+func TestCheckCatchesHexagonalArchitectureViolation(t *testing.T) {
+	repo := t.TempDir()
+	dataDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, "internal", "core", "domain"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "orchestrar.toml"), []byte("version = 2\n[architecture]\npreset = \"hexagonal\"\n[languages.go]\nenabled = false\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	badGo := "package domain\n\nimport \"github.com/example/adapters/db\"\n\nvar _ = db.Open\n"
+	if err := os.WriteFile(filepath.Join(repo, "internal", "core", "domain", "bad.go"), []byte(badGo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	orig, _ := os.Getwd()
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	var out, errBuf bytes.Buffer
+	code := run([]string{"--data-dir", dataDir, "check", "internal"}, strings.NewReader(""), &out, &errBuf)
+	if code == 0 || !strings.Contains(errBuf.String(), "arch_layers") {
+		t.Fatalf("expected check to fail with arch_layers violation, got code=%d out=%s err=%s", code, out.String(), errBuf.String())
+	}
+}
+
+func TestInitWithPresetFlag(t *testing.T) {
+	dir := t.TempDir()
+	orig, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"init", "--preset", "hexagonal"}, strings.NewReader(""), &out, &errBuf); code != 0 {
+		t.Fatalf("init --preset hexagonal failed: %s", errBuf.String())
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "orchestrar.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `preset = "hexagonal"`) {
+		t.Fatalf("expected preset = \"hexagonal\" in orchestrar.toml, got:\n%s", string(raw))
+	}
+	if code := run([]string{"init", "--preset", "invalid-preset", "--force"}, strings.NewReader(""), &out, &errBuf); code == 0 {
+		t.Fatal("expected unknown preset to fail")
+	}
+}
+
+func TestReportCommandMarkdownAndHTML(t *testing.T) {
+	repo := t.TempDir()
+	dataDir := t.TempDir()
+	tp := filepath.Join(t.TempDir(), "transcript.jsonl")
+	if err := os.WriteFile(tp, []byte(`{"step_index":1,"type":"PLANNER_RESPONSE","model":"gemini-4-hydrogen-high","input_tokens":500,"cache_read_tokens":1500,"output_tokens":100}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	htmlPath := filepath.Join(t.TempDir(), "report.html")
+
+	orig, _ := os.Getwd()
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	var out, errBuf bytes.Buffer
+	code := run([]string{"--data-dir", dataDir, "report", "--transcript", tp, "--conversation", "conv-1", "--html", htmlPath}, strings.NewReader(""), &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("report failed: code=%d err=%s", code, errBuf.String())
+	}
+	if !strings.Contains(out.String(), "2100") {
+		t.Fatalf("expected markdown stdout with total tokens 2100, got:\n%s", out.String())
+	}
+	htmlBytes, err := os.ReadFile(htmlPath)
+	if err != nil || !strings.Contains(string(htmlBytes), "<!DOCTYPE html>") {
+		t.Fatalf("expected valid HTML output at %s: err=%v", htmlPath, err)
+	}
+}

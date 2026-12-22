@@ -17,7 +17,7 @@ func main() {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	dataDir, rest := extractDataDir(args)
 	if len(rest) == 0 {
-		_, _ = fmt.Fprintln(stderr, "Usage: orchestrar [--data-dir <dir>] <hook --pre|--post-test | check [paths...] | sync | init [--force] | status | state | health | metrics | version>")
+		_, _ = fmt.Fprintln(stderr, "Usage: orchestrar [--data-dir <dir>] <hook --pre|--post-test | check [paths...] | sync | init [--preset <name>] [--force] | status | state | health | metrics | report [--conversation <id>] [--transcript <path>] [--html <path>] [--quota] | version>")
 		return 1
 	}
 
@@ -38,6 +38,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return cmdHealth(dataDir, stdout, stderr)
 	case "metrics":
 		return cmdMetrics(dataDir, stdout)
+	case "report":
+		return cmdReport(rest[1:], dataDir, stdout, stderr)
 	case "version":
 		_, _ = fmt.Fprintf(stdout, "orchestrar %s\n", Version)
 		return 0
