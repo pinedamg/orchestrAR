@@ -64,4 +64,63 @@ func TestStarterTOMLIsValid(t *testing.T) {
 	if cfg.Limits.MaxFileLines != 300 {
 		t.Fatalf("expected starter max_file_lines=300, got %d", cfg.Limits.MaxFileLines)
 	}
+	if !cfg.Languages.Python.Enabled || !cfg.Languages.Ruby.Enabled || !cfg.Languages.TypeScript.Enabled {
+		t.Fatal("expected python, ruby, and typescript enabled in starter TOML")
+	}
+	if cfg.Architecture.Preset != "off" {
+		t.Fatalf("expected starter architecture preset off, got %q", cfg.Architecture.Preset)
+	}
+}
+
+func TestLoadPhase2BLanguagesAndArchitecture(t *testing.T) {
+	dir := t.TempDir()
+	raw := `version = 2
+
+[languages.python]
+enabled = true
+ruff = true
+ruff_select = ["E9", "F"]
+import_linter = false
+required_tools = ["ruff"]
+
+[languages.ruby]
+enabled = true
+syntax_check = true
+rubocop = false
+packwerk = true
+required_tools = ["ruby"]
+
+[languages.typescript]
+enabled = true
+linter = "oxlint"
+dep_cruiser = true
+required_tools = ["oxlint"]
+
+[architecture]
+preset = "custom"
+
+[[architecture.layers]]
+name = "domain"
+paths = ["src/domain/**"]
+forbidden_imports = ["infra"]
+`
+	if err := os.WriteFile(filepath.Join(dir, ConfigFileName), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := Load(dir)
+	if err != nil {
+		t.Fatalf("load error: %v", err)
+	}
+	if len(cfg.Languages.Python.RuffSelect) != 2 || cfg.Languages.Python.ImportLinter {
+		t.Fatalf("unexpected python config: %+v", cfg.Languages.Python)
+	}
+	if cfg.Languages.Ruby.RuboCop || !cfg.Languages.Ruby.Packwerk {
+		t.Fatalf("unexpected ruby config: %+v", cfg.Languages.Ruby)
+	}
+	if cfg.Languages.TypeScript.Linter != "oxlint" || !cfg.Languages.TypeScript.DepCruiser {
+		t.Fatalf("unexpected typescript config: %+v", cfg.Languages.TypeScript)
+	}
+	if cfg.Architecture.Preset != "custom" || len(cfg.Architecture.Layers) != 1 || cfg.Architecture.Layers[0].Name != "domain" {
+		t.Fatalf("unexpected architecture config: %+v", cfg.Architecture)
+	}
 }

@@ -49,9 +49,12 @@ type EventSink interface {
 
 // TDDState tracks the most recent verified RED test failure for a session/repo.
 type TDDState struct {
-	RedAtUnix int64  `json:"red_at_unix"`
-	Command   string `json:"command"`
-	Error     string `json:"error,omitempty"`
+	RedAtUnix      int64  `json:"red_at_unix"`
+	Command        string `json:"command"`
+	Error          string `json:"error,omitempty"`
+	PendingStepIdx int    `json:"pending_step_idx,omitempty"`
+	PendingAtUnix  int64  `json:"pending_at_unix,omitempty"`
+	TranscriptPath string `json:"transcript_path,omitempty"`
 }
 
 // BreakerState tracks stagnant repeated actions and git digest for a session/repo.

@@ -59,6 +59,29 @@ func DefaultConfig() domain.Config {
 				AstGrep:       false,
 				RequiredTools: []string{"gofmt", "go"},
 			},
+			Python: domain.PythonLanguageConfig{
+				Enabled:       true,
+				Ruff:          true,
+				RuffSelect:    []string{"E9", "F", "C901", "BLE001", "S110"},
+				ImportLinter:  true,
+				AstGrep:       false,
+				RequiredTools: []string{"ruff"},
+			},
+			Ruby: domain.RubyLanguageConfig{
+				Enabled:       true,
+				SyntaxCheck:   true,
+				RuboCop:       true,
+				Packwerk:      true,
+				AstGrep:       false,
+				RequiredTools: []string{"ruby"},
+			},
+			TypeScript: domain.TSLanguageConfig{
+				Enabled:       true,
+				Linter:        "auto",
+				DepCruiser:    true,
+				AstGrep:       false,
+				RequiredTools: []string{},
+			},
 		},
 		Rules: domain.RulesConfig{
 			Enabled: []string{
@@ -105,6 +128,9 @@ func DefaultConfig() domain.Config {
 			SimilarityThreshold: DefaultBreakerSim,
 			MaxStagnantTurns:    DefaultBreakerMaxTurns,
 			Action:              string(domain.DecisionDeny),
+		},
+		Architecture: domain.ArchitectureConfig{
+			Preset: "off",
 		},
 	}
 }

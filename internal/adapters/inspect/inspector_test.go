@@ -73,3 +73,36 @@ func TestInspectStatusStateHealthMetrics(t *testing.T) {
 		}
 	}
 }
+
+func TestInspectStatusArchAndHealthDetectedLanguagesOnly(t *testing.T) {
+	repo := t.TempDir()
+	dataDir := t.TempDir()
+
+	// Repo is Go-only (go.mod present, no Gemfile / pyproject.toml / package.json) with hexagonal preset.
+	if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.com/app\n\ngo 1.22\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tomlCfg := "version = 2\n[architecture]\npreset = \"hexagonal\"\n[languages.python]\nenabled = true\nrequired_tools = [\"nonexistent-python-tool\"]\n"
+	if err := os.WriteFile(filepath.Join(repo, "orchestrar.toml"), []byte(tomlCfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf, errBuf bytes.Buffer
+	if code := Status(repo, dataDir, &buf); code != 0 {
+		t.Fatalf("Status failed: code=%d out=%s", code, buf.String())
+	}
+	out := buf.String()
+	if !strings.Contains(out, "arch_layers(hexagonal)") {
+		t.Fatalf("expected Status to list arch_layers(hexagonal), got:\n%s", out)
+	}
+	if !strings.Contains(out, "go (active)") || !strings.Contains(out, "python") || !strings.Contains(out, "ruby") || !strings.Contains(out, "typescript") {
+		t.Fatalf("expected Status to show go (active) and enabled languages, got:\n%s", out)
+	}
+
+	// Health must ONLY check RequiredTools for detected languages (Go here), NOT nonexistent-python-tool.
+	buf.Reset()
+	errBuf.Reset()
+	if code := Health(repo, dataDir, &buf, &errBuf); code != 0 {
+		t.Fatalf("expected Health to skip undetected language required_tools, got code=%d out=%s err=%s", code, buf.String(), errBuf.String())
+	}
+}

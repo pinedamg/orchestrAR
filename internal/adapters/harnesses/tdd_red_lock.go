@@ -78,23 +78,60 @@ func (h *TDDRedLockHarness) handlePostCommand(repoRoot string, ev domain.Event) 
 	if !h.matchesTestCommand(ev.Command) {
 		return domain.AllowDecision(RuleTDDRedLock)
 	}
-	if isShellInfraError(ev.ToolError) {
-		return domain.AllowDecision(RuleTDDRedLock)
-	}
 
 	st, err := h.store.Load(repoRoot, ev.ConversationID)
 	if err != nil {
 		return domain.AllowDecision(RuleTDDRedLock)
 	}
+	now := h.now().Unix()
+
 	if strings.TrimSpace(ev.ToolError) != "" {
+		if isShellInfraError(ev.ToolError) {
+			return domain.AllowDecision(RuleTDDRedLock)
+		}
 		st.TDD = &ports.TDDState{
-			RedAtUnix: h.now().Unix(),
+			RedAtUnix: now,
 			Command:   ev.Command,
 			Error:     ev.ToolError,
 		}
-	} else {
-		// GREEN achieved: clear RED lock.
+		_ = h.store.Save(st)
+		return domain.AllowDecision(RuleTDDRedLock)
+	}
+
+	if strings.TrimSpace(ev.TranscriptPath) == "" {
+		// Direct unit test / no transcript: passing command clears RED lock.
 		st.TDD = nil
+		_ = h.store.Save(st)
+		return domain.AllowDecision(RuleTDDRedLock)
+	}
+
+	outcome, errSummary := lookupTranscriptOutcome(ev.TranscriptPath, ev.StepIdx)
+	switch outcome {
+	case outcomeInfraError:
+		return domain.AllowDecision(RuleTDDRedLock)
+	case outcomeFailed:
+		st.TDD = &ports.TDDState{
+			RedAtUnix: now,
+			Command:   ev.Command,
+			Error:     errSummary,
+		}
+	case outcomePassed:
+		st.TDD = nil
+	case outcomeNotFound:
+		var prevRedAt int64
+		var prevErr string
+		if st.TDD != nil {
+			prevRedAt = st.TDD.RedAtUnix
+			prevErr = st.TDD.Error
+		}
+		st.TDD = &ports.TDDState{
+			RedAtUnix:      prevRedAt,
+			Command:        ev.Command,
+			Error:          prevErr,
+			PendingStepIdx: ev.StepIdx,
+			PendingAtUnix:  now,
+			TranscriptPath: ev.TranscriptPath,
+		}
 	}
 	_ = h.store.Save(st)
 	return domain.AllowDecision(RuleTDDRedLock)
@@ -122,11 +159,13 @@ func (h *TDDRedLockHarness) handlePreWrite(repoRoot string, ev domain.Event) dom
 	if err != nil {
 		return domain.AllowDecision(RuleTDDRedLock)
 	}
+	st = h.resolvePendingTranscript(st, ev.TranscriptPath)
+
 	window := int64(h.cfg.RedWindowSeconds)
 	if window <= 0 {
 		window = config.DefaultRedWindowSec
 	}
-	if st.TDD != nil && h.now().Unix()-st.TDD.RedAtUnix <= window {
+	if st.TDD != nil && st.TDD.RedAtUnix > 0 && h.now().Unix()-st.TDD.RedAtUnix <= window {
 		if !h.cfg.RequireRealFailure || strings.TrimSpace(st.TDD.Error) != "" {
 			return domain.AllowDecision(RuleTDDRedLock)
 		}
@@ -141,6 +180,37 @@ func (h *TDDRedLockHarness) handlePreWrite(repoRoot string, ev domain.Event) dom
 		"TDD RED-Lock: run a failing test (RED) before writing production code in "+
 			filepath.Base(rel)+", or set "+skipHint+"=1 for pure refactors",
 	)
+}
+
+func (h *TDDRedLockHarness) resolvePendingTranscript(st ports.SessionState, fallbackPath string) ports.SessionState {
+	if st.TDD == nil || st.TDD.PendingStepIdx <= 0 {
+		return st
+	}
+	tp := st.TDD.TranscriptPath
+	if tp == "" {
+		tp = fallbackPath
+	}
+	outcome, errSummary := lookupTranscriptOutcome(tp, st.TDD.PendingStepIdx)
+	switch outcome {
+	case outcomeFailed:
+		st.TDD = &ports.TDDState{
+			RedAtUnix: st.TDD.PendingAtUnix,
+			Command:   st.TDD.Command,
+			Error:     errSummary,
+		}
+		_ = h.store.Save(st)
+	case outcomePassed:
+		st.TDD = nil
+		_ = h.store.Save(st)
+	case outcomeInfraError:
+		st.TDD.PendingStepIdx = 0
+		st.TDD.PendingAtUnix = 0
+		if st.TDD.RedAtUnix == 0 {
+			st.TDD = nil
+		}
+		_ = h.store.Save(st)
+	}
+	return st
 }
 
 func (h *TDDRedLockHarness) matchesTestCommand(raw string) bool {
@@ -191,7 +261,11 @@ func stripEnvAndWrapper(tokens []string) []string {
 	}
 	out := make([]string, 0, len(tokens)-i)
 	for ; i < len(tokens); i++ {
-		out = append(out, strings.ToLower(tokens[i]))
+		tok := strings.ToLower(tokens[i])
+		if len(out) == 0 {
+			tok = filepath.Base(filepath.ToSlash(tok))
+		}
+		out = append(out, tok)
 	}
 	return out
 }

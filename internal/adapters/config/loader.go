@@ -52,7 +52,15 @@ func Load(startDir string) (domain.Config, string, error) {
 
 // StarterTOML returns a clean starter orchestrar.toml for `orchestrar init`.
 func StarterTOML() string {
-	return `version = 2
+	return StarterTOMLWithPreset("off")
+}
+
+// StarterTOMLWithPreset returns a starter orchestrar.toml configured with the chosen architecture preset.
+func StarterTOMLWithPreset(preset string) string {
+	if preset == "" {
+		preset = "off"
+	}
+	return fmt.Sprintf(`version = 2
 
 [limits]
 max_file_lines = 300
@@ -73,6 +81,29 @@ gofmt = true
 go_vet = true
 ast_grep = false
 required_tools = ["gofmt", "go"]
+
+[languages.python]
+enabled = true
+ruff = true
+ruff_select = ["E9", "F", "C901", "BLE001", "S110"]
+import_linter = true
+ast_grep = false
+required_tools = ["ruff"]
+
+[languages.ruby]
+enabled = true
+syntax_check = true
+rubocop = true
+packwerk = true
+ast_grep = false
+required_tools = ["ruby"]
+
+[languages.typescript]
+enabled = true
+linter = "auto"                   # auto | biome | oxlint | off
+dep_cruiser = true
+ast_grep = false
+required_tools = []
 
 [rules]
 enabled = ["code-as-recipe", "solid-dry-kiss", "researcher-strict"]
@@ -109,8 +140,7 @@ action = "deny"                  # deny | warn
 enabled = true
 max_file_mb = 10
 
-# --- Reserved for Phase 2B ---
-# [architecture]
-# preset = "hexagonal" # hexagonal | clean | custom
-`
+[architecture]
+preset = %q                   # off | hexagonal | clean | custom
+`, preset)
 }

@@ -6,6 +6,9 @@ import (
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/harnesses"
 	"github.com/pinedamg/orchestrAR/internal/adapters/languages/golang"
+	"github.com/pinedamg/orchestrAR/internal/adapters/languages/python"
+	"github.com/pinedamg/orchestrAR/internal/adapters/languages/ruby"
+	"github.com/pinedamg/orchestrAR/internal/adapters/languages/typescript"
 	"github.com/pinedamg/orchestrAR/internal/adapters/state"
 	"github.com/pinedamg/orchestrAR/internal/adapters/telemetry"
 	"github.com/pinedamg/orchestrAR/internal/core/app"
@@ -19,9 +22,24 @@ func buildDispatcher(cfg domain.Config, dataDir string) (*app.Dispatcher, []port
 	var langs []ports.LanguageAdapter
 	var extraTestCmds [][]string
 	if cfg.Languages.Go.Enabled {
-		goAdapter := golang.NewAdapter(cfg.Languages.Go)
-		langs = append(langs, goAdapter)
-		extraTestCmds = append(extraTestCmds, goAdapter.TestCommand())
+		a := golang.NewAdapter(cfg.Languages.Go)
+		langs = append(langs, a)
+		extraTestCmds = append(extraTestCmds, a.TestCommand())
+	}
+	if cfg.Languages.Python.Enabled {
+		a := python.NewAdapter(cfg.Languages.Python)
+		langs = append(langs, a)
+		extraTestCmds = append(extraTestCmds, a.TestCommand())
+	}
+	if cfg.Languages.Ruby.Enabled {
+		a := ruby.NewAdapter(cfg.Languages.Ruby)
+		langs = append(langs, a)
+		extraTestCmds = append(extraTestCmds, a.TestCommand())
+	}
+	if cfg.Languages.TypeScript.Enabled {
+		a := typescript.NewAdapter(cfg.Languages.TypeScript)
+		langs = append(langs, a)
+		extraTestCmds = append(extraTestCmds, a.TestCommand())
 	}
 
 	var h []ports.Harness
@@ -30,6 +48,7 @@ func buildDispatcher(cfg domain.Config, dataDir string) (*app.Dispatcher, []port
 	h = append(h, harnesses.NewTDDRedLockHarness(cfg.TDD, cfg.Limits.IgnorePaths, store, extraTestCmds...))
 	h = append(h, harnesses.NewBDDSpecGateHarness(cfg.SpecGate, cfg.Limits.IgnorePaths))
 	h = append(h, harnesses.NewSemanticBreakerHarness(cfg.Breaker, store))
+	h = append(h, harnesses.NewArchLayerHarness(cfg.Architecture, cfg.Limits.IgnorePaths))
 
 	for _, ext := range cfg.Harnesses.External {
 		if ext.Enabled {

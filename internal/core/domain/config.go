@@ -12,7 +12,7 @@ type Config struct {
 	TDD          TDDConfig          `toml:"tdd"`
 	SpecGate     SpecGateConfig     `toml:"spec_gate"`
 	Breaker      BreakerConfig      `toml:"breaker"`
-	Architecture ArchitectureConfig `toml:"architecture"` // Reserved Phase 2B
+	Architecture ArchitectureConfig `toml:"architecture"`
 }
 
 // LimitsConfig defines line-count budgets for code files.
@@ -34,7 +34,10 @@ type SafetyConfig struct {
 
 // LanguagesConfig groups language-specific adapter settings.
 type LanguagesConfig struct {
-	Go GoLanguageConfig `toml:"go"`
+	Go         GoLanguageConfig     `toml:"go"`
+	Python     PythonLanguageConfig `toml:"python"`
+	Ruby       RubyLanguageConfig   `toml:"ruby"`
+	TypeScript TSLanguageConfig     `toml:"typescript"`
 }
 
 // GoLanguageConfig configures the Go language adapter.
@@ -42,6 +45,35 @@ type GoLanguageConfig struct {
 	Enabled       bool     `toml:"enabled"`
 	GoFmt         bool     `toml:"gofmt"`
 	GoVet         bool     `toml:"go_vet"`
+	AstGrep       bool     `toml:"ast_grep"`
+	RequiredTools []string `toml:"required_tools"`
+}
+
+// PythonLanguageConfig configures the Python language adapter.
+type PythonLanguageConfig struct {
+	Enabled       bool     `toml:"enabled"`
+	Ruff          bool     `toml:"ruff"`
+	RuffSelect    []string `toml:"ruff_select"`
+	ImportLinter  bool     `toml:"import_linter"`
+	AstGrep       bool     `toml:"ast_grep"`
+	RequiredTools []string `toml:"required_tools"`
+}
+
+// RubyLanguageConfig configures the Ruby language adapter.
+type RubyLanguageConfig struct {
+	Enabled       bool     `toml:"enabled"`
+	SyntaxCheck   bool     `toml:"syntax_check"`
+	RuboCop       bool     `toml:"rubocop"`
+	Packwerk      bool     `toml:"packwerk"`
+	AstGrep       bool     `toml:"ast_grep"`
+	RequiredTools []string `toml:"required_tools"`
+}
+
+// TSLanguageConfig configures the TypeScript/JavaScript language adapter.
+type TSLanguageConfig struct {
+	Enabled       bool     `toml:"enabled"`
+	Linter        string   `toml:"linter"`
+	DepCruiser    bool     `toml:"dep_cruiser"`
 	AstGrep       bool     `toml:"ast_grep"`
 	RequiredTools []string `toml:"required_tools"`
 }
@@ -99,7 +131,15 @@ type BreakerConfig struct {
 	Action              string  `toml:"action"`
 }
 
-// ArchitectureConfig is reserved for Phase 2B (hexagonal / clean presets).
+// ArchitectureConfig configures deterministic boundary checks between layers.
 type ArchitectureConfig struct {
-	Preset string `toml:"preset"`
+	Preset string          `toml:"preset"`
+	Layers []ArchLayerRule `toml:"layers"`
+}
+
+// ArchLayerRule defines forbidden import segments for files matching Paths.
+type ArchLayerRule struct {
+	Name             string   `toml:"name"`
+	Paths            []string `toml:"paths"`
+	ForbiddenImports []string `toml:"forbidden_imports"`
 }

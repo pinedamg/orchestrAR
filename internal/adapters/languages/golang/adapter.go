@@ -4,12 +4,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"github.com/pinedamg/orchestrAR/internal/adapters/config"
+	"github.com/pinedamg/orchestrAR/internal/adapters/languages/common"
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
 )
 
@@ -36,8 +35,7 @@ func (a *Adapter) Detect(repoRoot string) bool {
 	if !a.cfg.Enabled {
 		return false
 	}
-	_, err := os.Stat(filepath.Join(repoRoot, "go.mod"))
-	return err == nil
+	return common.HasAnyFile(repoRoot, "go.mod")
 }
 
 func (a *Adapter) TestCommand() []string {
@@ -45,7 +43,7 @@ func (a *Adapter) TestCommand() []string {
 }
 
 func (a *Adapter) PreWrite(ctx context.Context, vf domain.VirtualFile, mode domain.ExecutionMode) domain.Decision {
-	if !a.cfg.Enabled || strings.ToLower(filepath.Ext(vf.Path)) != ".go" {
+	if !a.cfg.Enabled || !common.HasExtension(vf.Path, ".go") {
 		return domain.AllowDecision(AdapterName)
 	}
 
@@ -54,7 +52,7 @@ func (a *Adapter) PreWrite(ctx context.Context, vf domain.VirtualFile, mode doma
 		results = append(results, a.runGoFmt(ctx, vf, mode))
 	}
 	if a.cfg.AstGrep {
-		results = append(results, a.runAstGrep(ctx, vf, mode))
+		results = append(results, common.RunAstGrepVirtual(ctx, AdapterName, ruleAstGrep, vf, mode, a.cfg.RequiredTools))
 	}
 	return domain.MergeDecisions(results)
 }
@@ -99,71 +97,17 @@ func (a *Adapter) runGoFmt(ctx context.Context, vf domain.VirtualFile, mode doma
 		}
 		return domain.DenyDecision(ruleGoFmt, fmt.Sprintf("gofmt syntax error in %s: %s", filepath.Base(vf.Path), detail))
 	}
+	reason := fmt.Sprintf("file %s is not gofmt-formatted", filepath.Base(vf.Path))
 	if stdout.String() != vf.Content {
-		reason := fmt.Sprintf("file %s is not gofmt-formatted", filepath.Base(vf.Path))
-		if mode == domain.ModeCheck {
-			return domain.DenyDecision(ruleGoFmt, reason)
-		}
-		return domain.WarnDecision(ruleGoFmt, reason)
+		return common.WarnOrDeny(ruleGoFmt, reason, mode)
 	}
 	return domain.AllowDecision(ruleGoFmt)
 }
 
-func (a *Adapter) runAstGrep(ctx context.Context, vf domain.VirtualFile, mode domain.ExecutionMode) domain.Decision {
-	bin := findBinary("ast-grep")
-	if bin == "" {
-		return a.missingTool("ast-grep", mode)
-	}
-	tmp, err := os.CreateTemp("", "orchestrar-*.go")
-	if err != nil {
-		return domain.WarnDecision(ruleAstGrep, fmt.Sprintf("create temp file: %v", err))
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.WriteString(vf.Content); err != nil {
-		_ = tmp.Close()
-		return domain.WarnDecision(ruleAstGrep, fmt.Sprintf("write temp file: %v", err))
-	}
-	_ = tmp.Close()
-
-	cmd := exec.CommandContext(ctx, bin, "scan", tmp.Name())
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(out.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		if mode == domain.ModeCheck {
-			return domain.DenyDecision(ruleAstGrep, msg)
-		}
-		return domain.WarnDecision(ruleAstGrep, msg)
-	}
-	return domain.AllowDecision(ruleAstGrep)
-}
-
 func (a *Adapter) missingTool(tool string, mode domain.ExecutionMode) domain.Decision {
-	if mode == domain.ModeCheck && a.isRequired(tool) {
-		d := domain.DenyDecision(AdapterName, fmt.Sprintf("required tool %q not found in PATH", tool))
-		d.ToolMissing = tool
-		return d
-	}
-	return domain.Decision{
-		Kind:        domain.DecisionAllow,
-		Rule:        AdapterName,
-		ToolMissing: tool,
-	}
-}
-
-func (a *Adapter) isRequired(tool string) bool {
-	for _, r := range a.cfg.RequiredTools {
-		if r == tool {
-			return true
-		}
-	}
-	return false
+	return common.MissingToolDecision(AdapterName, tool, mode, a.cfg.RequiredTools)
 }
 
 func findBinary(name string) string {
-	return config.FindToolBinary(name)
+	return common.FindBinary(name)
 }

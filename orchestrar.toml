@@ -20,6 +20,29 @@ go_vet = true
 ast_grep = false
 required_tools = ["gofmt", "go"]
 
+[languages.python]
+enabled = true
+ruff = true
+ruff_select = ["E9", "F", "C901", "BLE001", "S110"]
+import_linter = true
+ast_grep = false
+required_tools = ["ruff"]
+
+[languages.ruby]
+enabled = true
+syntax_check = true
+rubocop = true
+packwerk = true
+ast_grep = false
+required_tools = ["ruby"]
+
+[languages.typescript]
+enabled = true
+linter = "auto"
+dep_cruiser = true
+ast_grep = false
+required_tools = []
+
 [rules]
 enabled = ["code-as-recipe", "solid-dry-kiss", "researcher-strict"]
 
@@ -48,6 +71,5 @@ action = "deny"
 enabled = true
 max_file_mb = 10
 
-# --- Reserved for Phase 2B ---
-# [architecture]
-# preset = "hexagonal"
+[architecture]
+preset = "hexagonal"
