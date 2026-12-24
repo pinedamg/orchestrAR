@@ -84,6 +84,12 @@ func enabledHarnessNames(cfg domain.Config) []string {
 	if cfg.Breaker.Enabled {
 		out = append(out, "semantic_breaker")
 	}
+	if cfg.AntiCheat.Enabled {
+		out = append(out, "anti_cheat_guard")
+	}
+	if cfg.Stop.Enabled {
+		out = append(out, "stop_gate")
+	}
 	preset := strings.ToLower(strings.TrimSpace(cfg.Architecture.Preset))
 	if preset != "" && preset != "off" {
 		out = append(out, fmt.Sprintf("arch_layers(%s)", preset))

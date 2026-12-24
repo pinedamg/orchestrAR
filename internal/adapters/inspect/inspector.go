@@ -10,6 +10,7 @@ import (
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
 	"github.com/pinedamg/orchestrAR/internal/adapters/state"
 	"github.com/pinedamg/orchestrAR/internal/adapters/telemetry"
+	"github.com/pinedamg/orchestrAR/internal/core/ports"
 )
 
 // Status prints read-only global plugin state, PLUGIN_DATA, active repo config,
@@ -67,6 +68,20 @@ func State(cwd, dataDir string, out io.Writer) int {
 		win = config.DefaultRedWindowSec
 	}
 	for _, st := range sessions {
+		if st.ConversationID == ports.RepoPolicyConvID {
+			mode := "normal"
+			unlockDesc := "locked"
+			if st.Policy != nil {
+				if st.Policy.Mode != "" {
+					mode = st.Policy.Mode
+				}
+				if rem := st.Policy.UnlockUntilUnix - now; rem > 0 {
+					unlockDesc = fmt.Sprintf("ACTIVE (%ds remaining)", rem)
+				}
+			}
+			_, _ = fmt.Fprintf(out, "  [policy] mode=%s | unlock=%s\n", mode, unlockDesc)
+			continue
+		}
 		tddDesc := "NONE"
 		if st.TDD != nil {
 			rem := win - (now - st.TDD.RedAtUnix)

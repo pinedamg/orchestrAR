@@ -1,0 +1,219 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/pinedamg/orchestrAR/main/schemas/orchestrar.schema.json",
+  "title": "orchestrAR v2 Configuration",
+  "description": "Declarative governance configuration for orchestrAR v2 (orchestrar.toml).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 2,
+      "description": "Configuration schema version."
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_file_lines": { "type": "integer", "minimum": 0, "default": 400 },
+        "max_tsx_lines": { "type": "integer", "minimum": 0, "default": 450 },
+        "legacy_max_delta_lines": { "type": "integer", "minimum": 0, "default": 30 },
+        "ignore_paths": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "block_no_verify": { "type": "boolean", "default": true },
+        "block_foreground_dev_servers": { "type": "boolean", "default": true },
+        "require_sudo_askpass": { "type": "boolean", "default": true },
+        "deny_patterns": { "type": "array", "items": { "type": "string" } },
+        "force_ask_patterns": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "languages": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "go": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "gofmt": { "type": "boolean" },
+            "go_vet": { "type": "boolean" },
+            "ast_grep": { "type": "boolean" },
+            "required_tools": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "python": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "ruff": { "type": "boolean" },
+            "ruff_select": { "type": "array", "items": { "type": "string" } },
+            "import_linter": { "type": "boolean" },
+            "ast_grep": { "type": "boolean" },
+            "required_tools": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "ruby": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "syntax_check": { "type": "boolean" },
+            "rubocop": { "type": "boolean" },
+            "packwerk": { "type": "boolean" },
+            "ast_grep": { "type": "boolean" },
+            "required_tools": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "typescript": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "linter": { "type": "string", "enum": ["auto", "biome", "oxlint", "off"] },
+            "dep_cruiser": { "type": "boolean" },
+            "ast_grep": { "type": "boolean" },
+            "required_tools": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "harnesses": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "external": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "command"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "enabled": { "type": "boolean" },
+              "events": {
+                "type": "array",
+                "items": { "type": "string", "enum": ["pre_write", "pre_command", "check"] }
+              },
+              "command": { "type": "string" },
+              "timeout_ms": { "type": "integer", "minimum": 100, "default": 2000 }
+            }
+          }
+        }
+      }
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "max_file_mb": { "type": "integer", "minimum": 1, "default": 10 }
+      }
+    },
+    "tdd": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["off", "red-lock"], "default": "red-lock" },
+        "red_window_seconds": { "type": "integer", "minimum": 1, "default": 600 },
+        "require_real_failure": { "type": "boolean", "default": true },
+        "require_existing_tests": { "type": "boolean", "default": true },
+        "prod_paths": { "type": "array", "items": { "type": "string" } },
+        "test_command_patterns": { "type": "array", "items": { "type": "string" } },
+        "skip_env": { "type": "string", "default": "SKIP_TDD_RED_LOCK" }
+      }
+    },
+    "spec_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "paths": { "type": "array", "items": { "type": "string" } },
+        "required_sections": { "type": "array", "items": { "type": "string" } },
+        "prod_paths": { "type": "array", "items": { "type": "string" } },
+        "skip_env": { "type": "string", "default": "ORCHESTRAR_SKIP_SPEC" }
+      }
+    },
+    "breaker": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "similarity_threshold": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.8 },
+        "max_stagnant_turns": { "type": "integer", "minimum": 1, "default": 3 },
+        "action": { "type": "string", "enum": ["deny", "warn"], "default": "deny" }
+      }
+    },
+    "architecture": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preset": { "type": "string", "enum": ["off", "hexagonal", "clean", "custom"], "default": "off" },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "paths", "forbidden_imports"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "paths": { "type": "array", "items": { "type": "string" } },
+              "forbidden_imports": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "anti_cheat": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "protected_paths": { "type": "array", "items": { "type": "string" } },
+        "protect_tests": { "type": "boolean", "default": true },
+        "block_suppressions": { "type": "boolean", "default": true },
+        "block_assertion_drop": { "type": "boolean", "default": true },
+        "default_lease_minutes": { "type": "integer", "minimum": 1, "maximum": 240, "default": 15 }
+      }
+    },
+    "stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "max_retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 3,
+          "description": "0..10 allowed; 5..9 emits warning; 10 emits maximum-cap warning."
+        },
+        "medium_threshold": { "type": "integer", "minimum": 1, "default": 3 },
+        "contract_paths": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "classifier": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "mode": { "type": "string", "enum": ["off", "prefilter", "sidecar"], "default": "off" },
+        "command": { "type": "string" },
+        "timeout_ms": { "type": "integer", "minimum": 50, "maximum": 5000, "default": 500 }
+      }
+    }
+  }
+}

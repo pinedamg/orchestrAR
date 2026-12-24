@@ -64,13 +64,24 @@ type BreakerState struct {
 	RecentActions []string `json:"recent_actions,omitempty"`
 }
 
+// RepoPolicyConvID is the synthetic conversation key holding repo-wide anti-cheat policy state.
+const RepoPolicyConvID = "_repo"
+
+// RepoPolicyState stores repo-wide mode and timed unlock lease state.
+type RepoPolicyState struct {
+	Mode            string `json:"mode,omitempty"`
+	UnlockUntilUnix int64  `json:"unlock_until_unix,omitempty"`
+}
+
 // SessionState stores lightweight per-(repo, conversation) governance state.
 type SessionState struct {
-	RepoRoot       string        `json:"repo_root"`
-	ConversationID string        `json:"conversation_id"`
-	UpdatedAtUnix  int64         `json:"updated_at_unix"`
-	TDD            *TDDState     `json:"tdd,omitempty"`
-	Breaker        *BreakerState `json:"breaker,omitempty"`
+	RepoRoot       string           `json:"repo_root"`
+	ConversationID string           `json:"conversation_id"`
+	UpdatedAtUnix  int64            `json:"updated_at_unix"`
+	TDD            *TDDState        `json:"tdd,omitempty"`
+	Breaker        *BreakerState    `json:"breaker,omitempty"`
+	Policy         *RepoPolicyState `json:"policy,omitempty"`
+	StopRetries    int              `json:"stop_retries,omitempty"`
 }
 
 // StateStore persists per-session governance state using atomic JSON files.

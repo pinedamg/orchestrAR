@@ -24,6 +24,13 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./bin/orchestrar hook --stop",
+        "timeout": 30
+      }
     ]
   }
 }

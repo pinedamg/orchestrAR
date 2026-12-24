@@ -59,6 +59,42 @@ type HookResponse struct {
 	Overwrite map[string]any `json:"overwrite,omitempty"`
 }
 
+// StopPayload mirrors Antigravity hooks.md Stop stdin contract.
+type StopPayload struct {
+	ConversationID        string   `json:"conversationId"`
+	WorkspacePaths        []string `json:"workspacePaths"`
+	TranscriptPath        string   `json:"transcriptPath"`
+	ArtifactDirectoryPath string   `json:"artifactDirectoryPath"`
+	ModelName             string   `json:"modelName"`
+	LastUserInput         string   `json:"lastUserInput"`
+	HookEventName         string   `json:"hookEventName"`
+	CWD                   string   `json:"cwd"`
+	ExecutionNum          int      `json:"executionNum"`
+	TerminationReason     string   `json:"terminationReason"`
+	Error                 string   `json:"error"`
+	FullyIdle             bool     `json:"fullyIdle"`
+	ContinuationActive    bool     `json:"continuationActive"`
+}
+
+// StopResponse mirrors Antigravity hooks.md Stop stdout contract.
+// Empty struct marshals to {} allowing the agent to stop normally.
+type StopResponse struct {
+	Decision string `json:"decision,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+}
+
+// ParseStop decodes raw stdin JSON into a StopPayload.
+func ParseStop(raw []byte) (StopPayload, error) {
+	var p StopPayload
+	if len(raw) == 0 {
+		return p, nil
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return p, fmt.Errorf("decode stop payload: %w", err)
+	}
+	return p, nil
+}
+
 // ParsePreToolUse decodes raw stdin JSON into a normalized domain.Event.
 // It returns ok=false when the tool is not governed by orchestrAR (caller should allow).
 func ParsePreToolUse(raw []byte) (domain.Event, bool, error) {

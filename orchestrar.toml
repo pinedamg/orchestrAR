@@ -1,3 +1,4 @@
+#:schema ./schemas/orchestrar.schema.json
 version = 2
 
 [limits]
@@ -73,3 +74,21 @@ max_file_mb = 10
 
 [architecture]
 preset = "hexagonal"
+
+[anti_cheat]
+enabled = true
+protected_paths = ["orchestrar.toml", ".agents/hooks.json", "hooks.json", "lefthook.yml", ".github/workflows/**"]
+protect_tests = true
+block_suppressions = true
+block_assertion_drop = true
+default_lease_minutes = 15
+
+[stop]
+enabled = true
+max_retries = 3
+medium_threshold = 3
+
+[classifier]
+enabled = false
+mode = "off"
+timeout_ms = 500

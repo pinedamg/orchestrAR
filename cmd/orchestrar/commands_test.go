@@ -180,3 +180,42 @@ func TestReportCommandMarkdownAndHTML(t *testing.T) {
 		t.Fatalf("expected valid HTML output at %s: err=%v", htmlPath, err)
 	}
 }
+
+func TestHookPreFailClosedOnBrokenShellSyntax(t *testing.T) {
+	t.Setenv("PLUGIN_DATA", t.TempDir())
+	payload := `{"conversationId":"c-ast","stepIdx":1,"toolCall":{"id":"t1","name":"run_command","args":{"CommandLine":"if then fi (("}}}`
+	var out, errBuf bytes.Buffer
+	code := run([]string{"hook", "--pre"}, strings.NewReader(payload), &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("expected exit 0 for fail-closed hook, got %d", code)
+	}
+	var resp antigravity.HookResponse
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+		t.Fatalf("invalid json %q: %v", out.String(), err)
+	}
+	if resp.Decision != "deny" || !strings.Contains(resp.Reason, "Remediation:") {
+		t.Fatalf("expected fail-closed deny with remediation, got %+v", resp)
+	}
+}
+
+func TestHookPreFailClosedOnInvalidConfig(t *testing.T) {
+	repo := t.TempDir()
+	dataDir := t.TempDir()
+	badToml := "version = 2\n[stop]\nmax_retries = 99\n"
+	if err := os.WriteFile(filepath.Join(repo, "orchestrar.toml"), []byte(badToml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	payload := `{"conversationId":"c-cfg","stepIdx":1,"cwd":"` + repo + `","toolCall":{"id":"t1","name":"run_command","args":{"CommandLine":"git status"}}}`
+	var out, errBuf bytes.Buffer
+	code := run([]string{"--data-dir", dataDir, "hook", "--pre"}, strings.NewReader(payload), &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("expected exit 0 for invalid config fail-closed, got %d", code)
+	}
+	var resp antigravity.HookResponse
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+		t.Fatalf("invalid json %q: %v", out.String(), err)
+	}
+	if resp.Decision != "deny" || !strings.Contains(resp.Reason, "max_retries") {
+		t.Fatalf("expected fail-closed deny mentioning max_retries, got %+v", resp)
+	}
+}

@@ -17,7 +17,7 @@ func main() {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	dataDir, rest := extractDataDir(args)
 	if len(rest) == 0 {
-		_, _ = fmt.Fprintln(stderr, "Usage: orchestrar [--data-dir <dir>] <hook --pre|--post-test | check [paths...] | sync | init [--preset <name>] [--force] | status | state | health | metrics | report [--conversation <id>] [--transcript <path>] [--html <path>] [--quota] | version>")
+		_, _ = fmt.Fprintln(stderr, "Usage: orchestrar [--data-dir <dir>] <hook --pre|--post-test|--stop | check [paths...] | sync | init [--preset <name>] [--force] | unlock [--ttl 15m] | mode <normal|fix> | status | state | health | metrics | report [--conversation <id>] [--transcript <path>] [--html <path>] [--quota] | version>")
 		return 1
 	}
 
@@ -30,6 +30,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return cmdSync(stdout, stderr)
 	case "init":
 		return cmdInit(rest[1:], stdout, stderr)
+	case "unlock":
+		return cmdUnlock(rest[1:], dataDir, stdout, stderr)
+	case "mode":
+		return cmdMode(rest[1:], dataDir, stdout, stderr)
 	case "status":
 		return cmdStatus(dataDir, stdout, stderr)
 	case "state":

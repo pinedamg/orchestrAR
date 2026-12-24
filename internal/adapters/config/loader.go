@@ -31,23 +31,34 @@ func FindConfigPath(startDir string) string {
 	}
 }
 
-// Load decodes orchestrar.toml on top of DefaultConfig().
+// Load decodes orchestrar.toml on top of DefaultConfig() and validates constraints.
 // If no config file is found, it returns DefaultConfig(), "", nil.
 func Load(startDir string) (domain.Config, string, error) {
+	cfg, cfgPath, _, err := LoadWithWarnings(startDir)
+	return cfg, cfgPath, err
+}
+
+// LoadWithWarnings decodes orchestrar.toml, validates constraints, and returns any
+// non-blocking configuration warnings alongside the resolved config and path.
+func LoadWithWarnings(startDir string) (domain.Config, string, []string, error) {
 	cfg := DefaultConfig()
 	cfgPath := FindConfigPath(startDir)
 	if cfgPath == "" {
-		return cfg, "", nil
+		return cfg, "", nil, nil
 	}
 
 	raw, err := os.ReadFile(cfgPath)
 	if err != nil {
-		return cfg, cfgPath, fmt.Errorf("read %s: %w", ConfigFileName, err)
+		return cfg, cfgPath, nil, fmt.Errorf("read %s: %w", ConfigFileName, err)
 	}
 	if err := toml.Unmarshal(raw, &cfg); err != nil {
-		return cfg, cfgPath, fmt.Errorf("parse %s: %w", ConfigFileName, err)
+		return cfg, cfgPath, nil, fmt.Errorf("parse %s: %w", ConfigFileName, err)
 	}
-	return cfg, cfgPath, nil
+	warnings, err := Validate(cfg)
+	if err != nil {
+		return cfg, cfgPath, warnings, err
+	}
+	return cfg, cfgPath, warnings, nil
 }
 
 // StarterTOML returns a clean starter orchestrar.toml for `orchestrar init`.
@@ -60,7 +71,8 @@ func StarterTOMLWithPreset(preset string) string {
 	if preset == "" {
 		preset = "off"
 	}
-	return fmt.Sprintf(`version = 2
+	return fmt.Sprintf(`#:schema ./schemas/orchestrar.schema.json
+version = 2
 
 [limits]
 max_file_lines = 300
@@ -142,5 +154,23 @@ max_file_mb = 10
 
 [architecture]
 preset = %q                   # off | hexagonal | clean | custom
+
+[anti_cheat]
+enabled = true
+protected_paths = ["orchestrar.toml", ".agents/hooks.json", "hooks.json", "lefthook.yml", ".github/workflows/**"]
+protect_tests = true
+block_suppressions = true
+block_assertion_drop = true
+default_lease_minutes = 15
+
+[stop]
+enabled = true
+max_retries = 3                  # 0..10 (5..9 warn, 10 max warn)
+medium_threshold = 3
+
+[classifier]
+enabled = false
+mode = "off"                     # off | prefilter | sidecar
+timeout_ms = 500
 `, preset)
 }

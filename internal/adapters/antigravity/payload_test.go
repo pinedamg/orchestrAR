@@ -75,3 +75,22 @@ func TestParsePostToolUse(t *testing.T) {
 		t.Fatalf("unexpected post event: %+v", ev)
 	}
 }
+
+func TestParseStop(t *testing.T) {
+	raw := []byte(`{
+		"conversationId": "c-stop",
+		"cwd": "/tmp/ws",
+		"executionNum": 2,
+		"terminationReason": "NO_TOOL_CALL",
+		"error": "",
+		"fullyIdle": true,
+		"continuationActive": true
+	}`)
+	p, err := ParseStop(raw)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if p.ConversationID != "c-stop" || p.ExecutionNum != 2 || p.TerminationReason != "NO_TOOL_CALL" || !p.FullyIdle || !p.ContinuationActive {
+		t.Fatalf("unexpected stop payload: %+v", p)
+	}
+}

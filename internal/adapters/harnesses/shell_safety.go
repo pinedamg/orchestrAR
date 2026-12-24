@@ -3,58 +3,20 @@ package harnesses
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
+	"mvdan.cc/sh/v3/syntax"
 )
 
 const ShellSafetyRule = "shell_safety"
 
-var (
-	quotedStringRe = regexp.MustCompile(`'[^']*'|"(\\.|[^"\\])*"`)
+var quotedStringRe = regexp.MustCompile(`'[^']*'|"(\\.|[^"\\])*"`)
 
-	builtinDenyPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`\brm\s+-[a-zA-Z]*(?:r[a-zA-Z]*f|f[a-zA-Z]*r)[a-zA-Z]*\b`),
-		regexp.MustCompile(`\brm\s+.*(?:--recursive\b.*--force\b|--force\b.*--recursive\b|-[a-zA-Z]*r[a-zA-Z]*\b.*--force\b|--force\b.*-[a-zA-Z]*r[a-zA-Z]*\b|-[a-zA-Z]*r[a-zA-Z]*\s+-[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*\s+-[a-zA-Z]*r)`),
-		regexp.MustCompile(`\bgit\s+reset\s+--hard\b`),
-		regexp.MustCompile(`\bgit\s+clean\s+-[a-zA-Z]*f`),
-		regexp.MustCompile(`(?i)\b(?:DROP\s+DATABASE|TRUNCATE\s+TABLE|DROP\s+SCHEMA.*CASCADE)\b`),
-		regexp.MustCompile(`\b(?:mkfs|dd\s+if=.*of=/dev/)\b`),
-		regexp.MustCompile(`\bchmod\s+-[a-zA-Z]*R\s+777\s+/(?:\s|$)`),
-		regexp.MustCompile(`\bsleep\s+\d+\s*(?:&&|;|\|)`),
-		regexp.MustCompile(`\bpython3?\s+-m\s+http\.server\b`),
-	}
-
-	hijackPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)\$\(\s*(?:curl|wget|fetch)\b`),
-		regexp.MustCompile("(?i)`\\s*(?:curl|wget|fetch)\\b"),
-		regexp.MustCompile(`(?i)\|\s*(?:ba|z|da)?sh\b`),
-	}
-
-	noVerifyPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`\bgit\s+(?:commit|push)\b[^;&|]*--no-verify\b`),
-		regexp.MustCompile(`\bgit\s+commit\b[^;&|]*\s-[a-zA-Z]*n[a-zA-Z]*(?:\s|$)`),
-		regexp.MustCompile(`\bgit\b[^;&|]*-c\s+core\.hooksPath=`),
-	}
-
-	devServerRe       = regexp.MustCompile(`(?:^|[;&|]\s*)(?:(?:npx|bunx|yarn|pnpm)\s+)?(?:vite(?:\s+dev)?|next\s+dev|nodemon|cargo\s+watch|flask\s+run|flutter\s+run|rails\s+s(?:erver)?|(?:docker\s+compose|docker-compose)\s+up|(?:npm|pnpm|bun)\s+(?:run\s+)?(?:dev|start)|yarn\s+(?:dev|start))\b`)
-	dockerDetachedRe  = regexp.MustCompile(`(?:^|\s)(?:-[a-zA-Z]*d[a-zA-Z]*|--detach)(?:\s|$)`)
-	backgroundOpRe    = regexp.MustCompile(`(?:^|[^&])&(?:\s|$)`)
-	sudoRe            = regexp.MustCompile(`\bsudo\b`)
-	sudoAskpassRe     = regexp.MustCompile(`\bsudo\s+(?:-[a-zA-Z]*A|-A\b)`)
-	forcePushRe       = regexp.MustCompile(`\bgit\s+push\b[^;&|]*(?:\s--force\b|\s-f\b)`)
-	builtinForceAskRe = []*regexp.Regexp{
-		regexp.MustCompile(`\bgit\s+(?:-C\s+\S+\s+)*push\b[^;&|]*\b(?:main|master)\b`),
-		regexp.MustCompile(`\bgh\s+pr\s+(?:merge|close)\b`),
-		regexp.MustCompile(`\bcoolify\b`),
-		regexp.MustCompile(`\bwrangler\s+(?:deploy|delete)\b`),
-		regexp.MustCompile(`\bprisma\s+migrate\b`),
-		regexp.MustCompile(`\brails\s+db:(?:migrate|rollback|reset|drop|schema:load)\b`),
-	}
-)
-
-// ShellSafetyHarness enforces deterministic command safety and emits force_ask for irreversible ops.
+// ShellSafetyHarness enforces AST-based command safety using mvdan.cc/sh/v3
+// with fail-closed semantics on parse errors and native force_ask for irreversible ops.
 type ShellSafetyHarness struct {
 	cfg            domain.SafetyConfig
 	customDeny     []*regexp.Regexp
@@ -81,51 +43,137 @@ func (h *ShellSafetyHarness) Evaluate(_ context.Context, ev domain.Event) domain
 	if raw == "" {
 		return domain.AllowDecision(ShellSafetyRule)
 	}
-	unquoted := stripQuotedStrings(raw)
 
-	if h.cfg.BlockNoVerify {
-		for _, re := range noVerifyPatterns {
-			if re.MatchString(unquoted) {
-				return domain.DenyDecision(ShellSafetyRule, fmt.Sprintf("bypassing git hooks blocked: %s", raw))
+	parser := syntax.NewParser(syntax.Variant(syntax.LangBash))
+	prog, err := parser.Parse(strings.NewReader(raw), "command")
+	if err != nil {
+		return domain.DenyWithRemediation(
+			ShellSafetyRule,
+			fmt.Sprintf("failed to parse shell command AST: %v", err),
+			"fix the shell syntax (balanced quotes, valid operators) and re-run the command",
+		)
+	}
+
+	var results []domain.Decision
+	syntax.Walk(prog, func(node syntax.Node) bool {
+		switch n := node.(type) {
+		case *syntax.BinaryCmd:
+			if n.Op == syntax.Pipe {
+				if d := evalPipeToShell(n); d.Kind != domain.DecisionAllow {
+					results = append(results, d)
+				}
+			}
+		case *syntax.Redirect:
+			if d := evalRedirect(n); d.Kind != domain.DecisionAllow {
+				results = append(results, d)
+			}
+		case *syntax.CallExpr:
+			if d := h.evalCallExpr(n, raw, ev.IsDaemon); d.Kind != domain.DecisionAllow {
+				results = append(results, d)
 			}
 		}
+		return true
+	})
+
+	return domain.MergeDecisions(results)
+}
+
+func (h *ShellSafetyHarness) evalCallExpr(call *syntax.CallExpr, raw string, isDaemon bool) domain.Decision {
+	args := callArgs(call)
+	if len(args) == 0 {
+		return domain.AllowDecision(ShellSafetyRule)
 	}
 
-	if h.cfg.BlockForegroundDevServers && devServerRe.MatchString(unquoted) {
-		isDocker := strings.Contains(unquoted, "docker compose") || strings.Contains(unquoted, "docker-compose")
-		detached := isDocker && dockerDetachedRe.MatchString(unquoted)
-		if !ev.IsDaemon && !detached && !backgroundOpRe.MatchString(unquoted) {
-			return domain.DenyDecision(ShellSafetyRule, fmt.Sprintf("foreground dev server blocked (use IsDaemon=true or -d/&): %s", raw))
-		}
+	// Skip env-wrapper tokens (env, command, rtk, rtk proxy).
+	args = stripCommandWrappers(args)
+	if len(args) == 0 {
+		return domain.AllowDecision(ShellSafetyRule)
 	}
 
-	for _, re := range builtinDenyPatterns {
-		if re.MatchString(unquoted) {
-			return domain.DenyDecision(ShellSafetyRule, fmt.Sprintf("destructive command blocked: %s", raw))
-		}
+	cmdName := strings.ToLower(filepath.Base(filepath.ToSlash(args[0])))
+	rest := args[1:]
+	expanded := expandShortFlags(rest)
+	joined := strings.Join(append([]string{cmdName}, rest...), " ")
+
+	if isSelfUnlockCall(cmdName, rest) {
+		return domain.DenyWithRemediation(
+			ShellSafetyRule,
+			"agents are not permitted to run orchestrar unlock or orchestrar mode",
+			"stop and ask the user to run the command manually in their terminal (e.g., orchestrar unlock --ttl 15m or orchestrar mode normal)",
+		)
 	}
-	for _, re := range hijackPatterns {
-		if re.MatchString(raw) {
-			return domain.DenyDecision(ShellSafetyRule, fmt.Sprintf("remote pipe/subshell hijack blocked: %s", raw))
-		}
+
+	if d := evalDangerousCall(cmdName, rest, expanded, joined, h.cfg, isDaemon); d.Kind != domain.DecisionAllow {
+		return d
 	}
+
 	for _, re := range h.customDeny {
-		if re.MatchString(unquoted) {
-			return domain.DenyDecision(ShellSafetyRule, fmt.Sprintf("command matched deny_patterns: %s", raw))
+		if re.MatchString(joined) || re.MatchString(stripQuotedStrings(raw)) {
+			return domain.DenyWithRemediation(
+				ShellSafetyRule,
+				fmt.Sprintf("command matched configured deny_patterns: %s", joined),
+				"use a safe alternative command or review [safety].deny_patterns in orchestrar.toml with the user",
+			)
 		}
 	}
 
-	if h.cfg.RequireSudoAskpass && sudoRe.MatchString(unquoted) && !sudoAskpassRe.MatchString(unquoted) {
-		return domain.DenyDecision(ShellSafetyRule, fmt.Sprintf("sudo requires -A (askpass): %s", raw))
+	// Differentiate read-only coolify inspection from mutating coolify actions
+	// even when legacy orchestrar.toml includes broad "coolify" in force_ask_patterns.
+	if cmdName == "coolify" && isReadOnlyCoolify(rest) {
+		return domain.AllowDecision(ShellSafetyRule)
 	}
 
-	if forcePushRe.MatchString(unquoted) && !strings.Contains(raw, "--force-with-lease") {
-		return domain.ForceAskDecision(ShellSafetyRule, fmt.Sprintf("irreversible force push requires approval: %s", raw))
+	if d := evalForceAskCall(cmdName, rest, expanded, joined); d.Kind != domain.DecisionAllow {
+		return d
 	}
-	for _, re := range append(builtinForceAskRe, h.customForceAsk...) {
-		if re.MatchString(unquoted) {
-			return domain.ForceAskDecision(ShellSafetyRule, fmt.Sprintf("irreversible command requires explicit approval: %s", raw))
+
+	for _, re := range h.customForceAsk {
+		if cmdName == "coolify" && re.String() == "coolify" {
+			continue
 		}
+		if re.MatchString(joined) {
+			return domain.ForceAskWithRemediation(
+				ShellSafetyRule,
+				fmt.Sprintf("command matched configured force_ask_patterns: %s", joined),
+				"confirm the irreversible operation explicitly with the user before executing",
+			)
+		}
+	}
+	return domain.AllowDecision(ShellSafetyRule)
+}
+
+func evalPipeToShell(bin *syntax.BinaryCmd) domain.Decision {
+	rightCalls := collectCallNames(bin.Y)
+	if !containsAny(rightCalls, "sh", "bash", "zsh", "dash") {
+		return domain.AllowDecision(ShellSafetyRule)
+	}
+	leftCalls := collectCallNames(bin.X)
+	if containsAny(leftCalls, "curl", "wget", "fetch") {
+		return domain.DenyWithRemediation(
+			ShellSafetyRule,
+			"remote download piped directly into a shell interpreter is blocked",
+			"download the script to a temporary file, inspect it first, then run it explicitly",
+		)
+	}
+	return domain.AllowDecision(ShellSafetyRule)
+}
+
+func evalRedirect(r *syntax.Redirect) domain.Decision {
+	if r.Word == nil {
+		return domain.AllowDecision(ShellSafetyRule)
+	}
+	switch r.Op {
+	case syntax.RdrOut, syntax.AppOut, syntax.RdrClob, syntax.RdrAll, syntax.AppAll, syntax.RdrInOut:
+	default:
+		return domain.AllowDecision(ShellSafetyRule)
+	}
+	target := wordText(r.Word)
+	if matched, bad := isSensitiveRedirectTarget(target); bad {
+		return domain.DenyWithRemediation(
+			ShellSafetyRule,
+			fmt.Sprintf("shell redirection writes to sensitive path %q (matched %q)", target, matched),
+			"edit non-sensitive files with write_file/edit_file or ask the user to update protected files manually",
+		)
 	}
 	return domain.AllowDecision(ShellSafetyRule)
 }

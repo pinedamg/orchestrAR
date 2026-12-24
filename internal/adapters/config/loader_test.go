@@ -124,3 +124,86 @@ forbidden_imports = ["infra"]
 		t.Fatalf("unexpected architecture config: %+v", cfg.Architecture)
 	}
 }
+
+func TestStopMaxRetriesValidationAndNewDefaults(t *testing.T) {
+	def := DefaultConfig()
+	if !def.AntiCheat.Enabled || !def.AntiCheat.ProtectTests || def.AntiCheat.DefaultLeaseMinutes != DefaultLeaseMinutes {
+		t.Fatalf("unexpected anti_cheat defaults: %+v", def.AntiCheat)
+	}
+	if def.Stop.MaxRetries != DefaultStopRetries || def.Stop.MediumThreshold != DefaultStopMediumThreshold {
+		t.Fatalf("unexpected stop defaults: %+v", def.Stop)
+	}
+	if def.Classifier.Enabled {
+		t.Fatal("expected classifier disabled by default")
+	}
+
+	cases := []struct {
+		retries  int
+		wantErr  bool
+		wantWarn bool
+		warnSub  string
+	}{
+		{0, false, false, ""},
+		{3, false, false, ""},
+		{5, false, true, "5"},
+		{9, false, true, "9"},
+		{10, false, true, "maximum"},
+		{-1, true, false, ""},
+		{11, true, false, ""},
+	}
+	for _, tc := range cases {
+		cfg := DefaultConfig()
+		cfg.Stop.MaxRetries = tc.retries
+		warnings, err := Validate(cfg)
+		if tc.wantErr && err == nil {
+			t.Errorf("retries=%d: expected error, got nil", tc.retries)
+		}
+		if !tc.wantErr && err != nil {
+			t.Errorf("retries=%d: unexpected error: %v", tc.retries, err)
+		}
+		if tc.wantWarn && len(warnings) == 0 {
+			t.Errorf("retries=%d: expected warning, got none", tc.retries)
+		}
+		if !tc.wantWarn && len(warnings) != 0 {
+			t.Errorf("retries=%d: expected no warnings, got %v", tc.retries, warnings)
+		}
+		if tc.warnSub != "" && len(warnings) > 0 && !containsFold(warnings[0], tc.warnSub) {
+			t.Errorf("retries=%d: expected warning containing %q, got %q", tc.retries, tc.warnSub, warnings[0])
+		}
+	}
+
+	// Verify Load blocks invalid stop.max_retries in orchestrar.toml
+	dir := t.TempDir()
+	badToml := "version = 2\n[stop]\nmax_retries = 11\n"
+	if err := os.WriteFile(filepath.Join(dir, ConfigFileName), []byte(badToml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Load(dir); err == nil {
+		t.Fatal("expected Load to fail when stop.max_retries = 11")
+	}
+}
+
+func containsFold(s, sub string) bool {
+	ls := []rune(s)
+	lsub := []rune(sub)
+	for i := 0; i <= len(ls)-len(lsub); i++ {
+		ok := true
+		for j := range lsub {
+			a, b := ls[i+j], lsub[j]
+			if a >= 'A' && a <= 'Z' {
+				a += 'a' - 'A'
+			}
+			if b >= 'A' && b <= 'Z' {
+				b += 'a' - 'A'
+			}
+			if a != b {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}

@@ -13,6 +13,9 @@ type Config struct {
 	SpecGate     SpecGateConfig     `toml:"spec_gate"`
 	Breaker      BreakerConfig      `toml:"breaker"`
 	Architecture ArchitectureConfig `toml:"architecture"`
+	AntiCheat    AntiCheatConfig    `toml:"anti_cheat"`
+	Stop         StopConfig         `toml:"stop"`
+	Classifier   ClassifierConfig   `toml:"classifier"`
 }
 
 // LimitsConfig defines line-count budgets for code files.
@@ -142,4 +145,30 @@ type ArchLayerRule struct {
 	Name             string   `toml:"name"`
 	Paths            []string `toml:"paths"`
 	ForbiddenImports []string `toml:"forbidden_imports"`
+}
+
+// AntiCheatConfig protects governance configs and test integrity against reward hacking.
+type AntiCheatConfig struct {
+	Enabled             bool     `toml:"enabled"`
+	ProtectedPaths      []string `toml:"protected_paths"`
+	ProtectTests        bool     `toml:"protect_tests"`
+	BlockSuppressions   bool     `toml:"block_suppressions"`
+	BlockAssertionDrop  bool     `toml:"block_assertion_drop"`
+	DefaultLeaseMinutes int      `toml:"default_lease_minutes"`
+}
+
+// StopConfig configures the adaptive Stop lifecycle verification gate.
+type StopConfig struct {
+	Enabled         bool     `toml:"enabled"`
+	MaxRetries      int      `toml:"max_retries"`
+	MediumThreshold int      `toml:"medium_threshold"`
+	ContractPaths   []string `toml:"contract_paths"`
+}
+
+// ClassifierConfig configures the experimental local rule-injection prefilter/classifier.
+type ClassifierConfig struct {
+	Enabled   bool   `toml:"enabled"`
+	Mode      string `toml:"mode"`
+	Command   string `toml:"command"`
+	TimeoutMS int    `toml:"timeout_ms"`
 }

@@ -132,5 +132,38 @@ func DefaultConfig() domain.Config {
 		Architecture: domain.ArchitectureConfig{
 			Preset: "off",
 		},
+		AntiCheat: domain.AntiCheatConfig{
+			Enabled: true,
+			ProtectedPaths: []string{
+				"orchestrar.toml",
+				".agents/hooks.json",
+				"hooks.json",
+				"lefthook.yml",
+				".github/workflows/**",
+			},
+			ProtectTests:        true,
+			BlockSuppressions:   true,
+			BlockAssertionDrop:  true,
+			DefaultLeaseMinutes: DefaultLeaseMinutes,
+		},
+		Stop: domain.StopConfig{
+			Enabled:         true,
+			MaxRetries:      DefaultStopRetries,
+			MediumThreshold: DefaultStopMediumThreshold,
+			ContractPaths: []string{
+				"**/domain/**",
+				"**/ports/**",
+				"orchestrar.toml",
+				"go.mod",
+				"pyproject.toml",
+				"package.json",
+				"Gemfile",
+			},
+		},
+		Classifier: domain.ClassifierConfig{
+			Enabled:   false,
+			Mode:      "off",
+			TimeoutMS: DefaultClassifierTimeoutMS,
+		},
 	}
 }

@@ -48,6 +48,7 @@ func buildDispatcher(cfg domain.Config, dataDir string) (*app.Dispatcher, []port
 	h = append(h, harnesses.NewTDDRedLockHarness(cfg.TDD, cfg.Limits.IgnorePaths, store, extraTestCmds...))
 	h = append(h, harnesses.NewBDDSpecGateHarness(cfg.SpecGate, cfg.Limits.IgnorePaths))
 	h = append(h, harnesses.NewSemanticBreakerHarness(cfg.Breaker, store))
+	h = append(h, harnesses.NewAntiCheatHarness(cfg.AntiCheat, store))
 	h = append(h, harnesses.NewArchLayerHarness(cfg.Architecture, cfg.Limits.IgnorePaths))
 
 	for _, ext := range cfg.Harnesses.External {
