@@ -44,7 +44,7 @@ func cmdHook(args []string, dataDir string, stdin io.Reader, stdout, stderr io.W
 
 	switch mode {
 	case "session-start":
-		return runSessionStartHook(dataDir, stdin, stderr, stdout)
+		return runSessionStartHook(args, dataDir, stdin, stderr, stdout)
 	case "pre":
 		return runPreHook(dataDir, format, stdin, stdout, stderr)
 	case "post-test":

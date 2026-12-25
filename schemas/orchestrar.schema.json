@@ -214,6 +214,17 @@
         "command": { "type": "string" },
         "timeout_ms": { "type": "integer", "minimum": 50, "maximum": 5000, "default": 500 }
       }
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session_banner": {
+          "type": "boolean",
+          "default": false,
+          "description": "Emit a zero-token metadata.user_markdown summary card on SessionStart."
+        }
+      }
     }
   }
 }

@@ -12,8 +12,8 @@ import (
 )
 
 func cmdReport(args []string, dataDir string, stdout, stderr io.Writer) int {
-	var convID, transcriptPath, htmlPath string
-	var includeQuota bool
+	var convID, transcriptPath, htmlPath, artifactPath string
+	var includeQuota, writeArtifact bool
 
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -33,6 +33,15 @@ func cmdReport(args []string, dataDir string, stdout, stderr io.Writer) int {
 			i++
 		case strings.HasPrefix(a, "--html="):
 			htmlPath = strings.TrimPrefix(a, "--html=")
+		case a == "--artifact":
+			writeArtifact = true
+			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				artifactPath = args[i+1]
+				i++
+			}
+		case strings.HasPrefix(a, "--artifact="):
+			writeArtifact = true
+			artifactPath = strings.TrimPrefix(a, "--artifact=")
 		case a == "--quota":
 			includeQuota = true
 		default:
@@ -77,6 +86,23 @@ func cmdReport(args []string, dataDir string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		_, _ = fmt.Fprintf(stderr, "wrote HTML report: %s\n", htmlPath)
+	}
+	if writeArtifact {
+		var buf bytes.Buffer
+		if err := report.RenderArtifactMarkdown(&buf, cwd, dataDir, convID, rep); err != nil {
+			_, _ = fmt.Fprintf(stderr, "render artifact: %v\n", err)
+			return 1
+		}
+		rawTarget := artifactPath
+		if rawTarget == "" {
+			rawTarget = os.Getenv("ARTIFACT_DIR")
+		}
+		target := report.ResolveArtifactPath(rawTarget, transcriptPath)
+		if err := writeFileAtomic(target, buf.Bytes()); err != nil {
+			_, _ = fmt.Fprintf(stderr, "write artifact %s: %v\n", target, err)
+			return 1
+		}
+		_, _ = fmt.Fprintf(stderr, "wrote governance artifact: %s\n", target)
 	}
 	return 0
 }

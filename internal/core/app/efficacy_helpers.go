@@ -111,9 +111,35 @@ func recordLiveness(m map[string]*livenessAcc, e ports.TelemetryEntry) {
 				acc.lastSeen = e.TS
 			}
 		}
-		if e.ToolMissing != "" {
+	}
+	if strings.TrimSpace(e.ToolMissing) != "" {
+		for _, tool := range splitRules(e.ToolMissing) {
+			owner := missingToolOwner(tool)
+			acc := getAcc(m, owner)
 			acc.degraded = true
+			if !seenEval[owner] {
+				acc.evaluated++
+			}
+			if e.TS > acc.lastSeen {
+				acc.lastSeen = e.TS
+			}
 		}
+	}
+}
+
+func missingToolOwner(tool string) string {
+	t := strings.ToLower(strings.TrimSpace(tool))
+	switch t {
+	case "gofmt", "go":
+		return "go:gofmt"
+	case "ruff", "import-linter":
+		return "python:ruff"
+	case "ruby", "rubocop", "packwerk":
+		return "ruby:rubocop"
+	case "biome", "oxlint", "depcruise":
+		return "typescript:biome"
+	default:
+		return "tool:" + t
 	}
 }
 

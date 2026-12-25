@@ -209,6 +209,19 @@ func TestComputeEfficacyMetrics(t *testing.T) {
 		},
 		{
 			SchemaVersion:  2,
+			HookKind:       "pre_write",
+			Repo:           "/work/orchestrAR",
+			Folder:         "pkg",
+			ConversationID: "conv1",
+			StepIdx:        6,
+			Target:         "pkg/c.ts",
+			Decision:       domain.DecisionDeny,
+			Rule:           "line_budget",
+			LatencyMS:      0.2,
+			ToolMissing:    "biome",
+		},
+		{
+			SchemaVersion:  2,
 			HookKind:       "cli_audit",
 			Repo:           "/work/orchestrAR",
 			Folder:         ".",
@@ -235,8 +248,8 @@ func TestComputeEfficacyMetrics(t *testing.T) {
 	if rep.P1CorrectnessSaves != 1 {
 		t.Fatalf("P1CorrectnessSaves = %d, want 1", rep.P1CorrectnessSaves)
 	}
-	if rep.P2HygieneHits != 1 {
-		t.Fatalf("P2HygieneHits = %d, want 1", rep.P2HygieneHits)
+	if rep.P2HygieneHits != 2 {
+		t.Fatalf("P2HygieneHits = %d, want 2", rep.P2HygieneHits)
 	}
 
 	statusByName := map[string]string{}
@@ -252,8 +265,14 @@ func TestComputeEfficacyMetrics(t *testing.T) {
 	if statusByName["silent_harness"] != "SILENT" {
 		t.Fatalf("silent_harness status = %q, want SILENT", statusByName["silent_harness"])
 	}
-	if statusByName["tdd_red_lock"] != "DEGRADED" {
-		t.Fatalf("tdd_red_lock status = %q, want DEGRADED", statusByName["tdd_red_lock"])
+	if statusByName["tdd_red_lock"] != "ACTIVE" {
+		t.Fatalf("tdd_red_lock status = %q, want ACTIVE (must not be degraded by missing ruff)", statusByName["tdd_red_lock"])
+	}
+	if statusByName["python:ruff"] != "DEGRADED" {
+		t.Fatalf("python:ruff status = %q, want DEGRADED", statusByName["python:ruff"])
+	}
+	if statusByName["typescript:biome"] != "DEGRADED" {
+		t.Fatalf("typescript:biome status = %q, want DEGRADED", statusByName["typescript:biome"])
 	}
 
 	if len(rep.ByRepo) == 0 || len(rep.ByFolder) == 0 || len(rep.BySession) == 0 {

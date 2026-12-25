@@ -73,6 +73,11 @@ func detectedRequiredTools(cfg domain.Config, repoRoot string) []string {
 	return tools
 }
 
+// EnabledHarnessNames returns the configured active guardrail names for cfg.
+func EnabledHarnessNames(cfg domain.Config) []string {
+	return enabledHarnessNames(cfg)
+}
+
 func enabledHarnessNames(cfg domain.Config) []string {
 	out := []string{"line_budget", "shell_safety"}
 	if cfg.TDD.Mode == "red-lock" {

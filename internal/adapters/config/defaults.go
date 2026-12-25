@@ -165,5 +165,8 @@ func DefaultConfig() domain.Config {
 			Mode:      "off",
 			TimeoutMS: DefaultClassifierTimeoutMS,
 		},
+		UI: domain.UIConfig{
+			SessionBanner: false,
+		},
 	}
 }

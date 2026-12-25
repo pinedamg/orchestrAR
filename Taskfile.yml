@@ -98,6 +98,12 @@ tasks:
     cmds:
       - ./{{.BIN}} efficacy {{.CLI_ARGS}}
 
+  watch:
+    desc: Launch live Bubble Tea v2 observability TUI (pass CLI_ARGS="--repo X --once")
+    deps: [build]
+    cmds:
+      - ./{{.BIN}} watch {{.CLI_ARGS}}
+
   report:
     desc: Generate session token spend + governance report (pass CLI_ARGS="--html report.html")
     deps: [build]

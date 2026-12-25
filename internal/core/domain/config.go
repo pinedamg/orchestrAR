@@ -16,6 +16,7 @@ type Config struct {
 	AntiCheat    AntiCheatConfig    `toml:"anti_cheat"`
 	Stop         StopConfig         `toml:"stop"`
 	Classifier   ClassifierConfig   `toml:"classifier"`
+	UI           UIConfig           `toml:"ui"`
 }
 
 // LimitsConfig defines line-count budgets for code files.
@@ -171,4 +172,9 @@ type ClassifierConfig struct {
 	Mode      string `toml:"mode"`
 	Command   string `toml:"command"`
 	TimeoutMS int    `toml:"timeout_ms"`
+}
+
+// UIConfig configures optional human-facing visibility features (zero LLM token cost).
+type UIConfig struct {
+	SessionBanner bool `toml:"session_banner"`
 }
