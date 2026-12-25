@@ -1,218 +1,225 @@
-# orchestrAR v2
+<div align="center">
 
-[![CI](https://github.com/pinedamg/orchestrAR/actions/workflows/ci.yml/badge.svg)](https://github.com/pinedamg/orchestrAR/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/badge/Go-1.27.5-00ADD8?logo=go)](go.mod)
-[![Version](https://img.shields.io/badge/version-2.0.0-blue)](plugin.json)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=0,1&height=200&text=orchestrAR%20v2&fontSize=50&fontAlignY=35&desc=Deterministic%20pre-write%2C%20shell-safety%2C%20and%20TDD%20guardrails%20for%20Google%20Antigravity%20CLI&descAlignY=55&fontColor=ffffff" width="100%" alt="orchestrAR v2" />
 
-A thin, configurable, deterministic governance plugin and harness manager for **Google Antigravity CLI `1.6.1+`**, written in Go (`CGO_ENABLED=0`, MIT license).
+<!-- readme-gen:start:badges -->
+<p align="center">
+  <a href="https://github.com/pinedamg/orchestrAR/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pinedamg/orchestrAR/ci.yml?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI" /></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.27.5-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27.5" /></a>
+  <a href="plugin.json"><img src="https://img.shields.io/badge/version-2.0.0-1f6feb?style=for-the-badge" alt="Version 2.0.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/pinedamg/orchestrAR?style=for-the-badge" alt="MIT License" /></a>
+</p>
+<!-- readme-gen:end:badges -->
 
-`orchestrAR v2` delegates orchestration, model pairing, subagents, sandboxing, and interactive grilling to native Antigravity (`Orchestrator`, `invoke_subagent`, `/swarm`, `/boost`, `/teamwork`, `run_workflow`, `/grill-me`, OS Sandbox, `force_ask`). It focuses solely on deterministic pre-write, pre-command, post-test, and stop guardrails configured via [`orchestrar.toml`](orchestrar.toml).
+<!-- readme-gen:start:tech-stack -->
+<p align="center">
+  <img src="https://skillicons.dev/icons?i=go,py,ruby,ts,bash,githubactions&theme=dark" alt="Tech Stack" />
+</p>
+<!-- readme-gen:end:tech-stack -->
+
+<!-- readme-gen:start:social -->
+<p align="center">
+  <img src="https://img.shields.io/github/stars/pinedamg/orchestrAR?style=for-the-badge&logo=github" alt="Stars" />
+  <img src="https://img.shields.io/github/forks/pinedamg/orchestrAR?style=for-the-badge" alt="Forks" />
+  <img src="https://img.shields.io/github/issues/pinedamg/orchestrAR?style=for-the-badge" alt="Issues" />
+  <img src="https://img.shields.io/github/last-commit/pinedamg/orchestrAR?style=for-the-badge" alt="Last Commit" />
+</p>
+<!-- readme-gen:end:social -->
+
+</div>
+
+> AI coding agents move fast — guardrails should be faster and deterministic. **orchestrAR v2** ships as a single static Go binary (`CGO_ENABLED=0`) that delegates orchestration to native **Google Antigravity CLI `1.6.1+`** while enforcing strict pre-write, shell-safety, anti-cheat, architecture, and TDD rules from [`orchestrar.toml`](orchestrar.toml).
 
 > Legacy Python v1 is preserved untouched on branch `archive/kernel-v1` (tag `v1-archive`).
 
-## Technology Stack
+<img src="https://capsule-render.vercel.app/api?type=rect&color=gradient&customColorList=0,1&height=1" width="100%" alt="" />
 
-- **Core:** Go `1.27.5` (`CGO_ENABLED=0` static binaries, no external runtime)
-- **Go Dependencies:**
-  - `github.com/pelletier/go-toml/v2 v2.4.3` — TOML configuration parsing
-  - `mvdan.cc/sh/v3 v3.15.0` — Bash/POSIX AST parsing for `shell_safety`
-- **Runtime & Integrations:**
-  - Google Antigravity CLI `1.6.1+` (`PreToolUse`, `PostToolUse`, `Stop` hooks)
-  - Agent Plugins `1.1.0` opt-in adapter (`--format agentplugins`)
-  - Python 3 (`workflows/spec_tdd_loop.py` for native `run_workflow`)
-- **Tooling & CI/CD:**
-  - [`go-task`](https://taskfile.dev/) ([`Taskfile.yml`](Taskfile.yml), optional; all commands also run with plain `go`)
-  - `lefthook` ([`lefthook.yml`](lefthook.yml)) for local git hooks
-  - GoReleaser v2 ([`.goreleaser.yaml`](.goreleaser.yaml)) for cross-platform bundles
-  - GitHub Actions ([`ci.yml`](.github/workflows/ci.yml), [`release.yml`](.github/workflows/release.yml))
-  - Taplo-compatible JSON Schema ([`schemas/orchestrar.schema.json`](schemas/orchestrar.schema.json))
-- **Optional Language Tools:**
-  - **Go:** `gofmt`, `go vet`
-  - **Python:** `ruff`, `import-linter`
-  - **Ruby:** `ruby -c`, `rubocop`, `packwerk`
-  - **TypeScript/JS:** `biome` or `oxlint` (`linter = "auto"`), `depcruise`
-  - **Cross-language:** optional `ast-grep`
+## Highlights
 
-## Project Architecture
+<table>
+<tr>
+<td width="50%" valign="top">
 
-`orchestrAR v2` follows a strict **Hexagonal (Ports & Adapters)** architecture:
+### 🛡️ AST Shell Safety
+Parses Bash/POSIX AST via `mvdan.cc/sh/v3` (*fail-closed*). Expands grouped flags, inspects pipes/subshells/redirections, blocks `--no-verify`, foreground dev servers, `sudo` without `-A`, and self-unlocks; gates mutating `coolify` actions behind `force_ask`.
 
-- `internal/core/domain/` — pure domain types and decision precedence (`deny > force_ask > warn > allow`).
-- `internal/core/ports/` — small interfaces (`Harness`, `LanguageAdapter`, `RuleCompiler`, `EventSink`, `StateStore`).
-- `internal/core/app/` — dispatcher aggregating harnesses, language adapters, and hook telemetry.
-- `internal/adapters/` — Antigravity payload and virtual-file parsing, `agentplugins` adapter, TOML config loader/validator, atomic JSON `StateStore`, built-in harnesses, language adapters, stop gate, rule compiler, JSONL telemetry sink, read-only inspector, and HTML/Markdown report generator.
+</td>
+<td width="50%" valign="top">
 
-```mermaid
-flowchart LR
-    AGY["Antigravity Hooks\n(Pre/PostToolUse, Stop)"] --> CLI["cmd/orchestrar\n(CLI & Wiring)"]
-    LH["lefthook / CI\n(orchestrar check)"] --> CLI
-    CLI --> APP["internal/core/app\n(Dispatcher)"]
-    APP --> HARN["internal/adapters/harnesses\n& stopgate"]
-    APP --> LANG["internal/adapters/languages\n(go/py/rb/ts)"]
-    APP --> STATE["$PLUGIN_DATA\n(state/ & events.jsonl)"]
-    HARN --> DEC["Decision\n(deny > force_ask > warn > allow)"]
-    LANG --> DEC
-```
+### 🔒 Anti-Cheat Guard & Timed Lease
+Locks governance configs (`orchestrar.toml`, `hooks.json`, `lefthook.yml`, `.github/workflows/**`) behind a human-only lease (`orchestrar unlock --ttl 15m`), blocks new skip/suppression directives and net assertion drops, and freezes tests in `orchestrar mode fix`.
 
-### Defense in Depth (Fail-Open Mitigation)
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 
-Antigravity user/workspace hooks are synchronous and **fail-open** on errors or timeouts. `orchestrAR` pairs:
-1. **`PreToolUse` / `PostToolUse` / `Stop`** (`./bin/orchestrar hook --pre|--post-test|--stop`) for immediate feedback and state tracking.
-2. **`lefthook.yml` / CI (`./bin/orchestrar check`)** as the **fail-closed** backstop (stateless harnesses only; `tdd_red_lock`, `bdd_spec_gate`, and `semantic_breaker` never block CI).
+### 🔴 TDD RED-Lock & Spec Gate
+Tracks real test failures via `PostToolUse` (`run_command`) in `$PLUGIN_DATA/state/` and blocks production writes until a verified RED failure exists. Pairs with opt-in `bdd_spec_gate` and Jaccard `semantic_breaker`.
 
-## Getting Started
+</td>
+<td width="50%" valign="top">
 
-### Prerequisites
+### 🏛️ Hexagonal Boundaries & 4 Languages
+Enforces `hexagonal`, `clean`, or `custom` import rules plus `line_budget` (`300` Go / `450` TSX / `+30` legacy delta) across **Go**, **Python**, **Ruby**, and **TypeScript/JS** (`gofmt`, `ruff`, `rubocop`, `biome`/`oxlint`, `import-linter`, `packwerk`, `depcruise`).
 
-- Go `1.27.5+`
-- Google Antigravity CLI `1.6.1+` (for plugin installation and hook execution)
-- Optional: [`go-task`](https://taskfile.dev/), `lefthook`, and language linters (`ruff`, `rubocop`, `biome`/`oxlint`)
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 
-### Build & Install
+### 🚦 Adaptive Stop Gate & Backstop
+Runs `light` (touched package build/tests) or `medium` (+ `orchestrar check`) checks before the agent stops, capped by `[stop].max_retries`. Pairs with `lefthook.yml` / CI `orchestrar check` as the fail-closed backstop.
+
+</td>
+<td width="50%" valign="top">
+
+### 📊 Reports, Plugins & External Protocol
+Joins native Antigravity `transcript.jsonl` tokens with `$PLUGIN_DATA/events.jsonl` in `orchestrar report --html`. Includes opt-in **Agent Plugins 1.1.0** (`--format agentplugins`) and JSON-over-stdio external harnesses ([`harness-v1.md`](docs/protocol/harness-v1.md)).
+
+</td>
+</tr>
+</table>
+
+## Quick Start
+
+**Prerequisites:** Go `1.27.5+`, Google Antigravity CLI `1.6.1+` (for plugin mode), optional [`go-task`](https://taskfile.dev/) and `lefthook`.
+
+<details open>
+<summary><strong>go-task (recommended)</strong></summary>
 
 ```bash
-# Build static binary (CGO_ENABLED=0)
-task build              # or: CGO_ENABLED=0 go build -o bin/orchestrar ./cmd/orchestrar
-
-# Install/refresh Antigravity plugin + global CLI (~/.local/bin/orchestrar)
-task install            # or: task refresh
-task doctor             # Full diagnostics: plugin validate, PATH, health, status, state, metrics
+task install            # Build bin/orchestrar, sync plugin + schemas, link ~/.local/bin/orchestrar
+task doctor             # Run plugin validate, PATH check, health, status, state, metrics
 ```
+
+</details>
+
+<details>
+<summary><strong>plain Go</strong></summary>
+
+```bash
+CGO_ENABLED=0 go build -o bin/orchestrar ./cmd/orchestrar
+go test -count=1 ./...
+go vet ./... && gofmt -l cmd internal
+```
+
+</details>
 
 > Until prebuilt binaries ship via GoReleaser, run `task install` (or `task refresh`) after pulling updates so `~/.gemini/config/plugins/orchestrar/` and `~/.local/bin/orchestrar` stay in sync.
 
-### Quickstart Commands
-
 ```bash
 ./bin/orchestrar init --preset hexagonal     # Or: --preset clean|custom|off
-./bin/orchestrar sync                         # Compile enabled rules into .agents/rules/orchestrar-*.md
+./bin/orchestrar sync                         # Compile embedded rules into .agents/rules/
 ./bin/orchestrar check                        # Fail-closed check for lefthook / CI
-./bin/orchestrar report --html report.html    # Native transcript token spend + hook gate report
-./bin/orchestrar status                       # Plugin install state, config, and active harnesses
-./bin/orchestrar state                        # Live TDD RED-Lock, anti-cheat policy, breaker state
-./bin/orchestrar health                       # Check manifest, PATH tools, PLUGIN_DATA, events.jsonl
-./bin/orchestrar metrics                      # Summarize hook decisions and latency percentiles
-./bin/orchestrar unlock --ttl 15m             # Human-only lease to edit protected governance files
-./bin/orchestrar mode fix                     # Make tests read-only while fixing production code
+./bin/orchestrar report --html report.html    # Token spend + hook gate report
+./bin/orchestrar status && ./bin/orchestrar state && ./bin/orchestrar metrics
+./bin/orchestrar unlock --ttl 15m             # Temporary lease to edit protected configs
+./bin/orchestrar mode fix                     # Protect tests while fixing production code
 ```
 
-Configuration lives in [`orchestrar.toml`](orchestrar.toml) with autocompletion and validation via [`schemas/orchestrar.schema.json`](schemas/orchestrar.schema.json).
+<img src="https://capsule-render.vercel.app/api?type=rect&color=gradient&customColorList=0,1&height=1" width="100%" alt="" />
+
+## Architecture
+
+<!-- readme-gen:start:architecture -->
+```mermaid
+graph LR
+    AGY["🔌 Antigravity Hooks\n(Pre/PostToolUse, Stop)"] --> CLI["⚙️ cmd/orchestrar\n(CLI & Wiring)"]
+    LH["🚦 lefthook / CI\n(orchestrar check)"] --> CLI
+    CLI --> APP["🧠 internal/core/app\n(Dispatcher)"]
+    APP --> HARN["🛡️ Harnesses & StopGate"]
+    APP --> LANG["🧩 Language Adapters\n(Go/Py/Rb/TS)"]
+    APP --> DATA["📁 $PLUGIN_DATA\n(state/ & events.jsonl)"]
+    HARN --> DEC["⚖️ Decision\n(deny > force_ask > warn > allow)"]
+    LANG --> DEC
+```
+<!-- readme-gen:end:architecture -->
+
+**Defense in Depth:** Antigravity user/workspace hooks are synchronous and **fail-open** on errors or timeouts. `orchestrAR` pairs `PreToolUse`/`PostToolUse`/`Stop` hooks with `lefthook.yml` and CI `orchestrar check` as the **fail-closed** backstop (stateless harnesses only).
 
 ## Project Structure
 
+<!-- readme-gen:start:tree -->
 ```text
-.
-├── cmd/orchestrar/          # CLI subcommands (hook, check, sync, init, unlock, mode, inspect, report) & wiring
-├── internal/
-│   ├── core/
-│   │   ├── domain/          # Pure types, events, decisions, remediation helpers
-│   │   ├── ports/           # Interfaces: Harness, LanguageAdapter, RuleCompiler, EventSink, StateStore
-│   │   └── app/             # Dispatcher orchestrating harnesses, adapters, and telemetry
-│   └── adapters/
-│       ├── agentplugins/    # Opt-in Agent Plugins 1.1.0 hook payload adapter
-│       ├── antigravity/     # Native Antigravity payload & virtual file parser
-│       ├── classifier/      # Optional prefilter/sidecar classifier (disabled by default)
-│       ├── config/          # TOML loader, defaults, path resolution, validation
-│       ├── harnesses/       # Built-in deterministic & stateful harnesses
-│       ├── inspect/         # Read-only status, state, health, metrics inspectors
-│       ├── languages/       # Go, Python, Ruby, TypeScript/JS adapters + common helpers
-│       ├── report/          # Transcript + hook event Markdown/HTML reporter
-│       ├── rules/           # Embedded semantic rules compiler (.agents/rules/)
-│       ├── state/           # Atomic JSON StateStore under $PLUGIN_DATA/state/
-│       ├── stopgate/        # Adaptive light/medium Stop hook runner
-│       └── telemetry/       # Append-only JSONL event sink
-├── docs/
-│   ├── analysis/            # Antigravity hook contract & v1 comparison audits
-│   ├── protocol/            # External Harness Protocol v1 spec
-│   └── rfcs/                # Architecture RFCs
-├── schemas/                 # Taplo-compatible orchestrar.schema.json
-├── skills/spec-tdd-workflow/# Bundled Spec -> TDD-RED -> Implement -> Verify skill
-├── workflows/               # spec_tdd_loop.py for Antigravity run_workflow
-├── assets/                  # Plugin logo (SVG)
-├── .github/workflows/       # CI and GoReleaser release pipelines
-├── plugin.json              # Antigravity plugin manifest
-├── hooks.json               # PreToolUse, PostToolUse, and Stop hook definitions
-├── orchestrar.toml          # Default governance configuration
-├── lefthook.yml             # Local pre-commit and pre-push hook config
-├── Taskfile.yml             # Optional go-task developer shortcuts
-└── .goreleaser.yaml         # Cross-platform build & archive config
+📦 orchestrAR
+├── 📂 cmd/orchestrar/           # CLI subcommands (hook, check, sync, init, unlock, mode, report) & wiring
+├── 📂 internal/
+│   ├── 📂 core/
+│   │   ├── 📂 domain/           # Pure types, events, decision precedence, remediation
+│   │   ├── 📂 ports/            # Harness, LanguageAdapter, RuleCompiler, EventSink, StateStore
+│   │   └── 📂 app/              # Dispatcher aggregating harnesses, adapters & telemetry
+│   └── 📂 adapters/
+│       ├── 📂 agentplugins/     # Opt-in Agent Plugins 1.1.0 payload adapter
+│       ├── 📂 antigravity/      # Native Antigravity payload & virtual file parser
+│       ├── 📂 classifier/       # Optional prefilter/sidecar classifier (off by default)
+│       ├── 📂 config/           # TOML loader, defaults, path resolution & validation
+│       ├── 📂 harnesses/        # line_budget, shell_safety, anti_cheat, tdd_red_lock, spec, breaker, arch
+│       ├── 📂 inspect/          # Read-only status, state, health & metrics inspectors
+│       ├── 📂 languages/        # Go, Python, Ruby, TypeScript/JS adapters + common helpers
+│       ├── 📂 report/           # Transcript + hook event Markdown/HTML reporter
+│       ├── 📂 rules/            # Embedded semantic rules compiler (.agents/rules/)
+│       ├── 📂 state/            # Atomic JSON StateStore under $PLUGIN_DATA/state/
+│       ├── 📂 stopgate/         # Adaptive light/medium Stop hook runner
+│       └── 📂 telemetry/        # Append-only JSONL event sink
+├── 📂 docs/                     # protocol/harness-v1.md, analysis/, rfcs/
+├── 📂 schemas/                  # Taplo-compatible orchestrar.schema.json
+├── 📂 skills/spec-tdd-workflow/ # Bundled Spec -> TDD-RED -> Implement -> Verify skill
+├── 📂 workflows/                # spec_tdd_loop.py for Antigravity run_workflow
+├── 📂 assets/                   # Plugin logo (SVG)
+├── 📂 .github/workflows/        # CI (ci.yml) and GoReleaser (release.yml)
+├── 📄 plugin.json               # Antigravity plugin manifest
+├── 📄 hooks.json                # PreToolUse, PostToolUse & Stop hooks
+├── 📄 orchestrar.toml           # Default governance configuration
+├── 📄 lefthook.yml              # Local pre-commit & pre-push hooks
+├── 📄 Taskfile.yml              # Optional go-task shortcuts
+└── 📄 .goreleaser.yaml          # Static CGO_ENABLED=0 release matrix
 ```
+<!-- readme-gen:end:tree -->
 
-## Key Features
+## Configuration
 
-- **`line_budget`:** enforces `max_file_lines` (`300`), `max_tsx_lines` (`450`), and legacy `+delta` (`30`) vs. `git HEAD`.
-- **`shell_safety` (AST `mvdan.cc/sh/v3`, *fail-closed*):** parses Bash/POSIX AST (expanding grouped flags, inspecting pipes/subshells/substitutions and redirections), denies `--no-verify`, foreground dev servers, `sudo` without `-A`, and self-unlock attempts; distinguishes read-only vs. mutating `coolify` actions (`force_ask`).
-- **`anti_cheat_guard` (default on):** locks governance configs (`orchestrar.toml`, `.agents/hooks.json`, `hooks.json`, `lefthook.yml`, `.github/workflows/**`) behind a human-only timed lease (`orchestrar unlock --ttl 15m`), blocks new skip/suppression directives and net assertion drops in `normal` mode, and protects tests in `orchestrar mode fix`.
-- **`stop_gate` (adaptive `Stop` hook):** runs `light` (touched package build/tests) or `medium` (+ `orchestrar check` on >3 files, import diffs, or contract paths) checks before the agent stops, capped by `[stop].max_retries` (default `3`).
-- **`tdd_red_lock` (default `mode = "red-lock"`):** tracks real test failures via `PostToolUse` (`run_command`) in `$PLUGIN_DATA/state/` and blocks production writes until a failing test (RED) is recorded. Bypass with `SKIP_TDD_RED_LOCK=1` or `mode = "off"`.
-- **`bdd_spec_gate` (opt-in):** requires a Markdown spec in `docs/specs/` or `docs/plans/` with `## Use Cases` and `## Acceptance Criteria` before creating new production files (`ORCHESTRAR_SKIP_SPEC=1` to bypass).
-- **`semantic_breaker` (opt-in):** detects stagnant similar actions against unchanged `git status` digests using Jaccard k-shingles.
-- **`arch_layers` (`[architecture]`):** deterministic import boundary enforcement for `hexagonal`, `clean`, and `custom` layer rules across Go, Python, Ruby, and TypeScript/JS.
-- **`command` external harness:** invokes user-configured scripts/binaries via `Event` JSON (`stdin`) → `Decision` JSON (`stdout`). See [docs/protocol/harness-v1.md](docs/protocol/harness-v1.md).
-- **Agent Plugins `1.1.0` adapter:** opt-in `--format agentplugins` on `hook --pre` / `hook --stop` for portable `tool_profile` and `continuation_active` payloads.
-- **Language adapters (`[languages.*]`):** Go (`gofmt`, `go vet`), Python (`ruff`, `import-linter`), Ruby (`ruby -c`, `rubocop`, `packwerk`), and TypeScript/JS (`biome`/`oxlint`, `depcruise`), plus optional `ast-grep`.
-- **Rule compiler (`orchestrar sync`):** embeds and syncs `code-as-recipe`, `solid-dry-kiss`, and `researcher-strict` into `.agents/rules/`.
-- **Observability & Reports:** append-only `$PLUGIN_DATA/events.jsonl`, `status`/`state`/`health`/`metrics`, and `orchestrar report [--conversation <id>] [--html <path>] [--quota]`.
-- **Spec-Driven TDD Workflow:** bundled [`spec-tdd-workflow`](skills/spec-tdd-workflow/SKILL.md) skill + [`workflows/spec_tdd_loop.py`](workflows/spec_tdd_loop.py).
-- **Cross-Platform Releases:** `.goreleaser.yaml` + `release.yml` build static `CGO_ENABLED=0` bundles (`linux`/`darwin`/`windows` × `amd64`/`arm64`) on `v2*` tags.
+All guardrails live in [`orchestrar.toml`](orchestrar.toml), validated by the Taplo-compatible schema [`schemas/orchestrar.schema.json`](schemas/orchestrar.schema.json).
 
-## Development Workflow
+- **Limits & Safety:** `max_file_lines = 300`, `max_tsx_lines = 450`, `legacy_max_delta_lines = 30`, AST deny/force-ask rules.
+- **Stateful Harnesses (`hook` mode only):** `tdd.mode = "red-lock"` (bypass: `SKIP_TDD_RED_LOCK=1`), `spec_gate.enabled = false` (bypass: `ORCHESTRAR_SKIP_SPEC=1`), `breaker.enabled = false`.
+- **Anti-Cheat & Stop Gate:** `anti_cheat.default_lease_minutes = 15`, `stop.max_retries = 3`, `stop.medium_threshold = 3`.
+- **Releases:** Pushing `v2*` tags triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) (GoReleaser v2: `linux`/`darwin`/`windows` × `amd64`/`arm64`).
 
-- **Branches & Releases:**
-  - Active CI branches: `main` and `v2`.
-  - Release tags matching `v2*` trigger GoReleaser via [`.github/workflows/release.yml`](.github/workflows/release.yml).
-  - Legacy Python v1 is archived on branch `archive/kernel-v1` (tag `v1-archive`).
-- **Local Git Hooks ([`lefthook.yml`](lefthook.yml)):**
-  - `pre-commit`: runs `./bin/orchestrar check {staged_files}`.
-  - `pre-push`: runs `./bin/orchestrar check ./...` and `go test -count=1 ./...`.
-- **CI Pipeline ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** runs `go test -count=1 ./...`, `go vet ./...`, static `CGO_ENABLED=0` build, and dogfood `./bin/orchestrar check ./...`.
-- **Controlled Dev Overrides:** `orchestrar unlock --ttl 15m` for protected governance files, `orchestrar mode fix|normal` for test immutability, and `SKIP_TDD_RED_LOCK=1` / `ORCHESTRAR_SKIP_SPEC=1` env escapes for pure refactors.
+<img src="https://capsule-render.vercel.app/api?type=rect&color=gradient&customColorList=0,1&height=1" width="100%" alt="" />
 
-## Coding Standards
+## Project Health
 
-- **File size budget:** every Go file stays under **300 lines** (`max_tsx_lines = 450` for TSX; legacy files capped at `+30` lines delta vs. `git HEAD`).
-- **Architecture boundaries:** `internal/core/` contains zero adapter imports; dependencies point inward to `domain` and `ports`.
-- **Formatting & static analysis:** enforce `gofmt -l cmd internal` and `go vet ./...`; keep builds static (`CGO_ENABLED=0`).
-- **Safety & anti-cheat hygiene:** no `--no-verify`, no foreground dev servers, `sudo -A` required when elevating, no new skip/suppression directives or net test assertion drops.
+<!-- readme-gen:start:health -->
+| Category | Status | Score |
+|:---------|:------:|------:|
+| Tests (28 `*_test.go` files, offline) | `████████████████████` | 100% |
+| CI/CD (CI + GoReleaser workflows) | `████████████████████` | 100% |
+| Type Safety (Go `1.27.5` + `go vet` + JSON Schema) | `████████████████████` | 100% |
+| Documentation (README, CONTRIBUTING, RFC, protocol) | `████████████████░░░░` | 80% |
+| Coverage (no coverage reporting configured) | `████████░░░░░░░░░░░░` | 40% |
 
-## Testing
+> **Overall: 84%** — Healthy
+<!-- readme-gen:end:health -->
 
-```bash
-go test -count=1 ./...        # or: task test (offline, no host mutation, uses t.TempDir())
-go vet ./... && gofmt -l cmd internal   # or: task lint
-./bin/orchestrar check ./...  # or: task check (fail-closed dogfood check)
-task bench-hook               # Measure 5-run subprocess latency of hook --pre
-```
+## Documentation & Contributing
 
-- All unit tests run offline with no network access and isolated temp directories (`t.TempDir()`).
-- In hook mode, `tdd_red_lock` enforces a verified failing test (RED) recorded via `PostToolUse` before allowing production writes in repos with existing tests.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for full guidelines. Key extension points and code exemplars:
-
-- **Built-in Harness:** implement `ports.Harness` (`Name`, `Supports`, `Evaluate`) in `internal/adapters/harnesses/` (see `line_budget.go`, `shell_safety.go`, `tdd_red_lock.go`), write unit tests first, and register in `buildDispatcher` (`cmd/orchestrar/wiring.go`). Stateful harnesses must only evaluate in `domain.ModeHook`.
-- **External Harness (no Go changes):** follow [docs/protocol/harness-v1.md](docs/protocol/harness-v1.md) and declare under `[[harnesses.external]]` in `orchestrar.toml`.
-- **Language Adapter:** implement `ports.LanguageAdapter` (`Name`, `Detect`, `PreWrite`, `ArchCheck`, `TestCommand`) under `internal/adapters/languages/<lang>/` reusing `internal/adapters/languages/common/`, then register in `cmd/orchestrar/wiring.go` and `internal/adapters/inspect/helpers.go`. Missing optional binaries in `hook` mode must return `allow` with `ToolMissing` set.
-
-Before opening a PR:
-
-```bash
-go test -count=1 ./...
-go vet ./...
-CGO_ENABLED=0 go build -o bin/orchestrar ./cmd/orchestrar
-./bin/orchestrar check cmd internal
-```
-
-## Documentation
-
-- [Harness Protocol v1](docs/protocol/harness-v1.md)
+- [Contributing Guide](CONTRIBUTING.md) — architecture boundaries, branch strategy, extension guides, PR checklist
+- [Harness Protocol v1](docs/protocol/harness-v1.md) — write external harnesses in any language
 - [Audit: orchestrAR v1 vs. Antigravity](docs/analysis/antigravity-orchestrator-comparison.md)
 - [RFC: orchestrAR v2 Antigravity Plugin](docs/rfcs/2026-12-20-orchestrar-v2-antigravity-plugin.md)
 - [Configuration Schema](schemas/orchestrar.schema.json)
-- [Contributing](CONTRIBUTING.md)
 
 ## License
 
 Released under the [MIT License](LICENSE) — Copyright (c) 2026 orchestrAR Contributors.
+
+<!-- readme-gen:start:footer -->
+<div align="center">
+
+<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=0,1&height=100&section=footer" width="100%" alt="" />
+
+**Built with ❤️ by [Contributors](https://github.com/pinedamg/orchestrAR/graphs/contributors)**
+
+</div>
+<!-- readme-gen:end:footer -->
