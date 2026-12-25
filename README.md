@@ -20,15 +20,14 @@ task lint               # or: go vet ./... && gofmt -l cmd internal
 ./bin/orchestrar report --html report.html  # Native transcript token spend + hook gate report
 ```
 
-Install or refresh as an Antigravity plugin:
+Install or refresh as an Antigravity plugin + global `orchestrar` CLI (`~/.local/bin/orchestrar`):
 
 ```bash
-agy plugin validate . --strict --json
-agy plugin install .
-task refresh            # Rebuilds bin/orchestrar and updates static plugin copy
+task install            # Builds bin/orchestrar, installs/syncs plugin + schemas, links ~/.local/bin/orchestrar
+task doctor             # Full diagnostics: plugin validate, PATH check, health, status, state, metrics
 ```
 
-> **Note:** Until prebuilt binaries ship via GoReleaser, run `task build` (or `CGO_ENABLED=0 go build -o bin/orchestrar ./cmd/orchestrar`) and `task refresh` so `~/.gemini/config/plugins/orchestrar/bin/orchestrar` stays up to date.
+> **Note:** Until prebuilt binaries ship via GoReleaser, run `task install` (or `task refresh`) after pulling updates so `~/.gemini/config/plugins/orchestrar/` and `~/.local/bin/orchestrar` stay in sync.
 
 ## What's Included
 
