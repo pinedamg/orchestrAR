@@ -119,6 +119,9 @@ func cmdUnlock(args []string, dataDir string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "save lease: %v\n", err)
 		return 1
 	}
+	if cfg, _, cfgErr := config.Load(repoRoot); cfgErr == nil {
+		recordCLIAuditTelemetry(cfg, dataDir, repoRoot, "unlock_lease", "anti_cheat_guard", fmt.Sprintf("unlocked governance files for %s", ttl))
+	}
 	_, _ = fmt.Fprintf(stdout, "unlocked %s for %s (expires %s)\n", repoRoot, ttl, expires.UTC().Format(time.RFC3339))
 	return 0
 }
@@ -153,6 +156,9 @@ func cmdMode(args []string, dataDir string, stdout, stderr io.Writer) int {
 	if err := store.Save(st); err != nil {
 		_, _ = fmt.Fprintf(stderr, "save mode: %v\n", err)
 		return 1
+	}
+	if cfg, _, cfgErr := config.Load(repoRoot); cfgErr == nil {
+		recordCLIAuditTelemetry(cfg, dataDir, repoRoot, "mode_"+mode, "anti_cheat_guard", fmt.Sprintf("mode set to %s", mode))
 	}
 	_, _ = fmt.Fprintf(stdout, "mode set to %s for %s\n", mode, repoRoot)
 	return 0

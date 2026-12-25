@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/antigravity"
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
@@ -34,6 +35,7 @@ func cmdCheck(args []string, dataDir string, stdout, stderr io.Writer) int {
 	}
 
 	failed := 0
+	start := time.Now()
 	ctx := context.Background()
 	for _, f := range files {
 		data, readErr := os.ReadFile(f)
@@ -78,6 +80,7 @@ func cmdCheck(args []string, dataDir string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	recordCheckSummaryTelemetry(cfg, dataDir, cwd, len(files), failed, time.Since(start))
 	if failed > 0 {
 		_, _ = fmt.Fprintf(stdout, "orchestrar check: FAILED (%d violation(s) across %d file(s))\n", failed, len(files))
 		return 1

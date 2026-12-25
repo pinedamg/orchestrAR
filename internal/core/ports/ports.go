@@ -29,17 +29,42 @@ type RuleCompiler interface {
 	Sync(repoRoot string, enabled []string) ([]string, error)
 }
 
+// TelemetrySchemaVersion is the current JSONL telemetry record schema version.
+const TelemetrySchemaVersion = 2
+
+// HarnessEval captures a single harness or language-adapter evaluation inside a hook call.
+type HarnessEval struct {
+	Name      string              `json:"h"`
+	Decision  domain.DecisionKind `json:"d"`
+	LatencyUS int64               `json:"us"`
+}
+
 // TelemetryEntry is a single structured record written to the event sink.
+// Schema v1 fields remain unchanged for full backward compatibility.
 type TelemetryEntry struct {
+	SchemaVersion  int                 `json:"v,omitempty"`
 	TS             string              `json:"ts"`
+	HookKind       string              `json:"hook_kind,omitempty"`
 	Repo           string              `json:"repo,omitempty"`
+	Folder         string              `json:"folder,omitempty"`
 	ConversationID string              `json:"conversation_id,omitempty"`
 	StepIdx        int                 `json:"step_idx,omitempty"`
+	ToolCallID     string              `json:"tool_call_id,omitempty"`
+	Model          string              `json:"model,omitempty"`
+	ToolName       string              `json:"tool_name,omitempty"`
+	Target         string              `json:"target,omitempty"`
+	LinesDelta     int                 `json:"lines_delta,omitempty"`
+	ContentHash    string              `json:"content_hash,omitempty"`
 	Rule           string              `json:"rule"`
 	Decision       domain.DecisionKind `json:"decision"`
 	Reason         string              `json:"reason,omitempty"`
 	LatencyMS      float64             `json:"latency_ms"`
 	ToolMissing    string              `json:"tool_missing,omitempty"`
+	BypassKind     string              `json:"bypass_kind,omitempty"`
+	StopLevel      string              `json:"stop_level,omitempty"`
+	StopAttempt    int                 `json:"stop_attempt,omitempty"`
+	Evaluated      []HarnessEval       `json:"eval,omitempty"`
+	Summary        string              `json:"summary,omitempty"`
 }
 
 // EventSink persists governance telemetry entries.

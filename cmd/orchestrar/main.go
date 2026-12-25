@@ -17,7 +17,7 @@ func main() {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	dataDir, rest := extractDataDir(args)
 	if len(rest) == 0 {
-		_, _ = fmt.Fprintln(stderr, "Usage: orchestrar [--data-dir <dir>] <hook --pre|--post-test|--stop | check [paths...] | sync | init [--preset <name>] [--force] | unlock [--ttl 15m] | mode <normal|fix> | status | state | health | metrics | report [--conversation <id>] [--transcript <path>] [--html <path>] [--quota] | version>")
+		_, _ = fmt.Fprintln(stderr, "Usage: orchestrar [--data-dir <dir>] <hook --session-start|--pre|--post-test|--stop | check [paths...] | sync | init [--preset <name>] [--force] | unlock [--ttl 15m] | mode <normal|fix> | status | state | health | metrics | events [--repo X] [--folder Y] [--session Z] [--decision D] [--rule R] [--limit N] [--json] | efficacy [--repo X] [--folder Y] [--session Z] [--json] | telemetry compact | report [--conversation <id>] [--transcript <path>] [--html <path>] [--quota] | version>")
 		return 1
 	}
 
@@ -42,6 +42,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return cmdHealth(dataDir, stdout, stderr)
 	case "metrics":
 		return cmdMetrics(dataDir, stdout)
+	case "events":
+		return cmdEvents(rest[1:], dataDir, stdout, stderr)
+	case "efficacy":
+		return cmdEfficacy(rest[1:], dataDir, stdout, stderr)
+	case "telemetry":
+		return cmdTelemetry(rest[1:], dataDir, stdout, stderr)
 	case "report":
 		return cmdReport(rest[1:], dataDir, stdout, stderr)
 	case "version":

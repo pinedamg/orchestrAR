@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/agentplugins"
 	"github.com/pinedamg/orchestrAR/internal/adapters/antigravity"
@@ -42,6 +43,8 @@ func cmdHook(args []string, dataDir string, stdin io.Reader, stdout, stderr io.W
 	}()
 
 	switch mode {
+	case "session-start":
+		return runSessionStartHook(dataDir, stdin, stderr, stdout)
 	case "pre":
 		return runPreHook(dataDir, format, stdin, stdout, stderr)
 	case "post-test":
@@ -68,10 +71,13 @@ func hookFormat(args []string) string {
 
 func hookMode(args []string) string {
 	for _, a := range args {
+		if a == "--session-start" {
+			return "session-start"
+		}
 		if a == "--pre" {
 			return "pre"
 		}
-		if a == "--post-test" {
+		if a == "--post-test" || a == "--post" {
 			return "post-test"
 		}
 		if a == "--stop" {
@@ -194,7 +200,10 @@ func runStopHook(dataDir, format string, stdin io.Reader, stdout, stderr io.Writ
 			return nil
 		})
 	}
+	start := time.Now()
+	level := stopgate.ClassifyChanges(cfg.Stop, changed, diffText)
 	resp := stopgate.EvaluateStop(context.Background(), cfg.Stop, store, repoRoot, payload, changed, diffText, verifier)
+	recordStopTelemetry(cfg, dataDir, repoRoot, payload, level, changed, resp, time.Since(start))
 	if format == formatAgentPlugins {
 		writeJSON(stdout, agentplugins.RenderStopResponse(resp.Decision, resp.Reason))
 		return 0

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/pinedamg/orchestrAR/internal/adapters/config"
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
 )
 
@@ -109,11 +110,16 @@ func ParsePreToolUse(raw []byte) (domain.Event, bool, error) {
 	ev := domain.Event{
 		ProtocolVersion: domain.ProtocolVersion,
 		Mode:            domain.ModeHook,
+		RepoRoot:        config.ResolveRepoRoot(p.CWD),
 		CWD:             p.CWD,
 		ConversationID:  p.ConversationID,
 		TranscriptPath:  p.TranscriptPath,
+		ArtifactDir:     p.ArtifactDirectoryPath,
 		StepIdx:         p.StepIdx,
+		ToolCallID:      p.ToolCall.ID,
+		ModelName:       p.ModelName,
 		ToolName:        p.ToolCall.Name,
+		BypassKind:      detectEnvBypass(),
 	}
 
 	switch p.ToolCall.Name {
@@ -159,10 +165,14 @@ func ParsePostToolUse(raw []byte) (domain.Event, bool, error) {
 		ProtocolVersion: domain.ProtocolVersion,
 		Kind:            domain.EventPostCommand,
 		Mode:            domain.ModeHook,
+		RepoRoot:        config.ResolveRepoRoot(p.CWD),
 		CWD:             p.CWD,
 		ConversationID:  p.ConversationID,
 		TranscriptPath:  p.TranscriptPath,
+		ArtifactDir:     p.ArtifactDirectoryPath,
 		StepIdx:         p.StepIdx,
+		ToolCallID:      p.ToolCall.ID,
+		ModelName:       p.ModelName,
 		ToolName:        p.ToolCall.Name,
 		Command:         cmd,
 		IsDaemon:        firstBool(p.ToolCall.Args, "IsDaemon", "isDaemon"),

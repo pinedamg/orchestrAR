@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -16,9 +17,17 @@ const (
 	defaultMaxFileMB = 10
 	bytesPerMB       = 1024 * 1024
 	eventsFileName   = "events.jsonl"
+	defaultBufCap    = 1024
 )
 
-// JSONLSink appends governance telemetry events to an append-only JSONL file.
+var bufPool = sync.Pool{
+	New: func() any {
+		return bytes.NewBuffer(make([]byte, 0, defaultBufCap))
+	},
+}
+
+// JSONLSink appends governance telemetry events to an append-only JSONL file
+// using a pooled buffer and a single O_APPEND write syscall per event.
 type JSONLSink struct {
 	mu      sync.Mutex
 	path    string
@@ -49,30 +58,53 @@ func NewJSONLSink(path string, maxFileMB int) *JSONLSink {
 	}
 }
 
-// Record serializes entry as one JSON line and appends it to the sink file.
+// Record serializes entry into a pooled buffer and writes it atomically with O_APPEND.
 func (s *JSONLSink) Record(entry ports.TelemetryEntry) error {
-	line, err := json.Marshal(entry)
+	buf := bufPool.Get().(*bytes.Buffer)
+	buf.Reset()
+	enc := json.NewEncoder(buf)
+	enc.SetEscapeHTML(false)
+	err := enc.Encode(entry)
 	if err != nil {
+		bufPool.Put(buf)
 		return err
 	}
-	line = append(line, '\n')
+	data := buf.Bytes()
 
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer func() {
+		s.mu.Unlock()
+		bufPool.Put(buf)
+	}()
 
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
-		return err
-	}
-	if info, statErr := os.Stat(s.path); statErr == nil && info.Size() >= s.maxSize {
-		_ = os.Rename(s.path, s.path+".1")
-	}
-
-	f, err := os.OpenFile(s.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
+	f, openErr := os.OpenFile(s.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if openErr != nil {
+		if !os.IsNotExist(openErr) {
+			return openErr
+		}
+		if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
+			return err
+		}
+		f, openErr = os.OpenFile(s.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if openErr != nil {
+			return openErr
+		}
 	}
 	defer func() { _ = f.Close() }()
-	_, err = f.Write(line)
+
+	if info, statErr := f.Stat(); statErr == nil && info.Size() >= s.maxSize {
+		_ = f.Close()
+		_ = os.Rename(s.path, s.path+".1")
+		nf, nErr := os.OpenFile(s.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if nErr != nil {
+			return nErr
+		}
+		defer func() { _ = nf.Close() }()
+		_, err = nf.Write(data)
+		return err
+	}
+
+	_, err = f.Write(data)
 	return err
 }
 

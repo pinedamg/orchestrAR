@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/telemetry"
+	"github.com/pinedamg/orchestrAR/internal/core/app"
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
 	"github.com/pinedamg/orchestrAR/internal/core/ports"
 )
@@ -60,14 +61,15 @@ func Metrics(dataDir string, out io.Writer) int {
 }
 
 func printTailEvent(out io.Writer, e ports.TelemetryEntry) {
-	rule := e.Rule
+	norm := app.NormalizeEntry(e)
+	rule := norm.Rule
 	if rule == "" {
 		rule = "-"
 	}
-	repo := e.Repo
+	repo := norm.Repo
 	if repo == "" {
 		repo = "-"
 	}
-	_, _ = fmt.Fprintf(out, "    - %s | %s | rule=%s | %.3fms | repo=%s\n",
-		e.TS, e.Decision, rule, e.LatencyMS, repo)
+	_, _ = fmt.Fprintf(out, "    - %s | %s | rule=%s | %.3fms | repo=%s | %s\n",
+		norm.TS, norm.Decision, rule, norm.LatencyMS, repo, norm.Summary)
 }
