@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>orchestrAR — Live Governance &amp; Efficacy Dashboard</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-mark" aria-hidden="true">◆</span>
+      <span class="brand-title">orchestrAR</span>
+      <span id="live-pill" class="status-pill status-live"><span aria-hidden="true">●</span> Connecting</span>
+      <span id="policy-pill" class="status-pill">Policy: normal</span>
+      <span id="tdd-pill" class="status-pill">TDD: IDLE</span>
+    </div>
+
+    <nav class="tabs" aria-label="Dashboard views">
+      <button type="button" class="tab-btn active" data-view="overview" aria-selected="true">Overview</button>
+      <button type="button" class="tab-btn" data-view="feed" aria-selected="false">Live Feed</button>
+      <button type="button" class="tab-btn" data-view="efficacy" aria-selected="false">Efficacy &amp; Guardrails</button>
+      <button type="button" class="tab-btn" data-view="explorer" aria-selected="false">Repo · Folder · Session</button>
+    </nav>
+
+    <label class="theme-control">
+      <span class="sr-only">Color theme</span>
+      <select id="theme-select" aria-label="Color theme">
+        <option value="system">Theme: System</option>
+        <option value="dark">Theme: Dark</option>
+        <option value="light">Theme: Light</option>
+      </select>
+    </label>
+  </header>
+
+  <section class="filters" aria-label="Multi-axis filters">
+    <label>Repo <select id="f-repo"><option value="">All repos</option></select></label>
+    <label>Folder <select id="f-folder"><option value="">All folders</option></select></label>
+    <label>Session <select id="f-session"><option value="">All sessions</option></select></label>
+    <label>Decision
+      <select id="f-decision">
+        <option value="">All decisions</option>
+        <option value="deny">Deny</option>
+        <option value="force_ask">Force Ask</option>
+        <option value="warn">Warn</option>
+        <option value="allow">Allow</option>
+      </select>
+    </label>
+    <label>Guardrail <select id="f-rule"><option value="">All guardrails</option></select></label>
+    <label class="search-field">Search
+      <input id="f-search" type="search" placeholder="Filter human summary, file, command…">
+    </label>
+    <button type="button" id="f-reset" class="btn-secondary">Reset</button>
+    <span id="match-count" class="match-count">0 / 0 events</span>
+  </section>
+
+  <main class="workspace">
+    <section id="view-overview" class="view active">
+      <h2 id="heading-overview" tabindex="-1" class="view-heading">Live Governance Overview</h2>
+      <div class="kpi-grid" id="kpi-grid"></div>
+      <div class="charts-grid">
+        <article class="panel chart-panel">
+          <div class="panel-head">
+            <h3>Throughput &amp; Interventions</h3>
+            <span class="legend"><i class="dot dot-ok"></i>Allow <i class="dot dot-hit"></i>Interventions</span>
+          </div>
+          <canvas id="chart-throughput" class="telemetry-canvas"></canvas>
+        </article>
+        <article class="panel chart-panel">
+          <div class="panel-head">
+            <h3>Hook Latency (ms)</h3>
+            <span class="legend"><i class="dot dot-p50"></i>p50 <i class="dot dot-p95"></i>p95</span>
+          </div>
+          <canvas id="chart-latency" class="telemetry-canvas"></canvas>
+        </article>
+      </div>
+      <div class="bento-lower">
+        <article class="panel">
+          <div class="panel-head"><h3>Guardrail Liveness</h3><span class="muted">Active vs. silent</span></div>
+          <div class="table-wrap"><table id="overview-liveness"><thead><tr><th>Guardrail</th><th>Status</th><th class="num">Eval</th><th class="num">Hits</th><th class="num">p50 µs</th></tr></thead><tbody></tbody></table></div>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><h3>Latest Human-Readable Events</h3><span class="muted">Click any row for trace</span></div>
+          <div class="table-wrap"><table id="overview-events"><thead><tr><th>Time</th><th>Decision</th><th>Location</th><th>Action &amp; Outcome</th></tr></thead><tbody></tbody></table></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="view-feed" class="view" hidden>
+      <h2 id="heading-feed" tabindex="-1" class="view-heading">Live Human-Readable Event Feed</h2>
+      <article class="panel">
+        <div class="table-wrap">
+          <table id="full-feed">
+            <thead>
+              <tr><th>Time</th><th>Decision</th><th>Repo · Folder · Session</th><th>Human Action &amp; Outcome</th><th class="num">Latency</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="view-efficacy" class="view" hidden>
+      <h2 id="heading-efficacy" tabindex="-1" class="view-heading">Guardrail Efficacy &amp; Risk Tiers</h2>
+      <div class="tier-grid" id="tier-grid"></div>
+      <article class="panel">
+        <div class="panel-head"><h3>Full Guardrail Liveness Matrix</h3><span class="muted">Missing binaries map to their owning adapter</span></div>
+        <div class="table-wrap">
+          <table id="full-liveness">
+            <thead>
+              <tr><th>Guardrail</th><th>Status</th><th class="num">Evaluated</th><th class="num">Hits</th><th class="num">Hit Rate</th><th class="num">p50 (µs)</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="view-explorer" class="view" hidden>
+      <h2 id="heading-explorer" tabindex="-1" class="view-heading">Categorized Explorer — Repo · Folder · Session</h2>
+      <div class="explorer-grid">
+        <article class="panel">
+          <div class="panel-head"><h3>By Repository</h3><span class="muted">Click to filter</span></div>
+          <div class="table-wrap"><table id="bucket-repo"><thead><tr><th>Repo</th><th class="num">Total</th><th class="num">Deny</th><th class="num">Ask</th><th class="num">Warn</th></tr></thead><tbody></tbody></table></div>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><h3>By Folder</h3><span class="muted">Click to filter</span></div>
+          <div class="table-wrap"><table id="bucket-folder"><thead><tr><th>Folder</th><th class="num">Total</th><th class="num">Deny</th><th class="num">Ask</th><th class="num">Warn</th></tr></thead><tbody></tbody></table></div>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><h3>By Session</h3><span class="muted">Click to filter</span></div>
+          <div class="table-wrap"><table id="bucket-session"><thead><tr><th>Session</th><th class="num">Total</th><th class="num">Deny</th><th class="num">Ask</th><th class="num">Warn</th></tr></thead><tbody></tbody></table></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="event-dialog" closedby="any" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <h1 id="dialog-title">Event Trace Inspector</h1>
+      <form method="dialog"><button type="submit" class="btn-secondary" autofocus>Close</button></form>
+    </div>
+    <div id="dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <script src="/assets/charts.js" defer></script>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

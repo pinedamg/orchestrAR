@@ -104,6 +104,12 @@ tasks:
     cmds:
       - ./{{.BIN}} watch {{.CLI_ARGS}}
 
+  ui:
+    desc: Launch embedded 2026 live SSE web dashboard at 127.0.0.1:4319
+    deps: [build]
+    cmds:
+      - ./{{.BIN}} ui {{.CLI_ARGS}}
+
   report:
     desc: Generate session token spend + governance report (pass CLI_ARGS="--html report.html")
     deps: [build]
