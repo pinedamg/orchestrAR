@@ -117,34 +117,10 @@ tasks:
       - ./{{.BIN}} report {{.CLI_ARGS}}
 
   install:
-    desc: Build, install/sync Antigravity plugin, link ~/.local/bin/orchestrar, and verify health
+    desc: Build, install/sync Antigravity plugin + sidecars, link ~/.local/bin/orchestrar, and verify health
     deps: [build]
     cmds:
-      - |
-        if [ -L "{{.PLUGIN_DIR}}" ]; then
-          echo "Plugin at {{.PLUGIN_DIR}} is a symlink -> $(readlink "{{.PLUGIN_DIR}}")"
-        elif [ -d "{{.PLUGIN_DIR}}" ]; then
-          mkdir -p "{{.PLUGIN_DIR}}/bin"
-          cp -f {{.BIN}} "{{.PLUGIN_DIR}}/bin/orchestrar"
-          cp -f hooks.json plugin.json orchestrar.toml "{{.PLUGIN_DIR}}/"
-          rm -rf "{{.PLUGIN_DIR}}/assets" "{{.PLUGIN_DIR}}/skills" "{{.PLUGIN_DIR}}/workflows" "{{.PLUGIN_DIR}}/schemas"
-          cp -R assets skills workflows schemas "{{.PLUGIN_DIR}}/"
-          echo "Refreshed static plugin copy at {{.PLUGIN_DIR}}"
-        else
-          agy plugin install .
-          mkdir -p "{{.PLUGIN_DIR}}/bin"
-          cp -f {{.BIN}} "{{.PLUGIN_DIR}}/bin/orchestrar"
-          echo "Installed plugin at {{.PLUGIN_DIR}}"
-        fi
-        mkdir -p "{{.LOCAL_BIN}}"
-        ln -sf "{{.PLUGIN_DIR}}/bin/orchestrar" "{{.LOCAL_BIN}}/orchestrar"
-        echo "Linked {{.LOCAL_BIN}}/orchestrar -> {{.PLUGIN_DIR}}/bin/orchestrar"
-        case ":${PATH}:" in
-          *":{{.LOCAL_BIN}}:"*) ;;
-          *) echo "WARNING: {{.LOCAL_BIN}} is not in PATH. Add it to your shell profile." ;;
-        esac
-        "{{.LOCAL_BIN}}/orchestrar" version
-        "{{.LOCAL_BIN}}/orchestrar" health
+      - ./{{.BIN}} install
 
   refresh:
     desc: Alias for install (rebuilds binary, syncs plugin assets/schemas, updates CLI link)

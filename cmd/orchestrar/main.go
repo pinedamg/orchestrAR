@@ -17,7 +17,7 @@ func main() {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	dataDir, rest := extractDataDir(args)
 	if len(rest) == 0 {
-		_, _ = fmt.Fprintln(stderr, "Usage: orchestrar [--data-dir <dir>] <hook --session-start [--banner]|--pre|--post-test|--stop | check [paths...] | sync | init [--preset <name>] [--force] | unlock [--ttl 15m] | mode <normal|fix> | status | state | health | metrics | events [--repo X] [--folder Y] [--session Z] [--decision D] [--rule R] [--limit N] [--json] | efficacy [--repo X] [--folder Y] [--session Z] [--json] | watch [--repo X] [--folder Y] [--session Z] [--once] | ui [--addr 127.0.0.1:4319 | --port 4319] | telemetry compact | report [--conversation <id>] [--transcript <path>] [--html <path>] [--artifact <dir>] [--quota] | version>")
+		_, _ = fmt.Fprintln(stderr, "Usage: orchestrar [--data-dir <dir>] <hook --session-start [--banner]|--pre|--post-test|--stop | check [paths...] | sync | init [--preset <name>] [--force] | install [--plugin-dir <dir>] [--bin-dir <dir>] [--force-config] | uninstall [--plugin-dir <dir>] [--bin-dir <dir>] | unlock [--ttl 15m] | mode <normal|fix> | status | state | health | metrics | events [--repo X] [--folder Y] [--session Z] [--decision D] [--rule R] [--limit N] [--json] | efficacy [--repo X] [--folder Y] [--session Z] [--json] | watch [--repo X] [--folder Y] [--session Z] [--once] | ui [--addr 127.0.0.1:4319 | --port 4319] | telemetry compact | report [--conversation <id>] [--transcript <path>] [--html <path>] [--artifact <dir>] [--quota] | version>")
 		return 1
 	}
 
@@ -30,6 +30,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return cmdSync(stdout, stderr)
 	case "init":
 		return cmdInit(rest[1:], stdout, stderr)
+	case "install":
+		return cmdInstall(rest[1:], dataDir, stdout, stderr)
+	case "uninstall":
+		return cmdUninstall(rest[1:], stdout, stderr)
 	case "unlock":
 		return cmdUnlock(rest[1:], dataDir, stdout, stderr)
 	case "mode":

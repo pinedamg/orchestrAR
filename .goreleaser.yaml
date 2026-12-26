@@ -29,10 +29,7 @@ archives:
   - id: plugin-bundle
     formats:
       - tar.gz
-    format_overrides:
-      - goos: windows
-        formats:
-          - zip
+      - zip
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - plugin.json
@@ -41,6 +38,8 @@ archives:
       - README.md
       - LICENSE*
       - assets/**
+      - schemas/**
+      - sidecars/**
       - skills/**
       - workflows/**
 

@@ -1,9 +1,25 @@
 {
   "name": "orchestrar",
+  "displayName": "orchestrAR v2",
   "version": "2.0.0",
+  "description": "Deterministic pre-write, AST shell-safety, anti-cheat, architecture, and TDD RED-Lock guardrails for Google Antigravity CLI with live TUI and embedded SSE observability dashboard.",
+  "license": "MIT",
   "logo": "assets/logo.svg",
   "author": {
     "name": "orchestrAR Contributors"
   },
-  "repository": "https://github.com/pinedamg/orchestrAR"
+  "repository": "https://github.com/pinedamg/orchestrAR",
+  "keywords": [
+    "guardrails",
+    "tdd",
+    "ast",
+    "shell-safety",
+    "observability",
+    "governance"
+  ],
+  "suggestedPrompts": [
+    "Run orchestrar efficacy to check guardrail effectiveness",
+    "Open the orchestrAR Observability dashboard",
+    "Check orchestrar health and active session state"
+  ]
 }

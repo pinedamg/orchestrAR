@@ -12,8 +12,11 @@ import (
 	"github.com/pinedamg/orchestrAR/internal/adapters/webui"
 )
 
-func cmdUI(args []string, dataDir string, stdout, stderr io.Writer) int {
+func resolveUIAddr(args []string) (string, error) {
 	addr := webui.DefaultAddr
+	if port := strings.TrimSpace(os.Getenv("ANTIGRAVITY_SIDECAR_WEB_PORT")); port != "" {
+		addr = "127.0.0.1:" + port
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -28,9 +31,17 @@ func cmdUI(args []string, dataDir string, stdout, stderr io.Writer) int {
 		case strings.HasPrefix(a, "--port="):
 			addr = "127.0.0.1:" + strings.TrimPrefix(a, "--port=")
 		default:
-			_, _ = fmt.Fprintf(stderr, "unknown ui flag %q\n", a)
-			return 1
+			return "", fmt.Errorf("unknown ui flag %q", a)
 		}
+	}
+	return addr, nil
+}
+
+func cmdUI(args []string, dataDir string, stdout, stderr io.Writer) int {
+	addr, err := resolveUIAddr(args)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "%v\n", err)
+		return 1
 	}
 	cwd, err := os.Getwd()
 	if err != nil {

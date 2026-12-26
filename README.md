@@ -83,40 +83,49 @@ Joins native Antigravity `transcript.jsonl` tokens with `$PLUGIN_DATA/events.jso
 
 ## Quick Start
 
-**Prerequisites:** Go `1.27.5+`, Google Antigravity CLI `1.6.1+` (for plugin mode), optional [`go-task`](https://taskfile.dev/) and `lefthook`.
-
-<details open>
-<summary><strong>go-task (recommended)</strong></summary>
+**One-command install (recommended):**
 
 ```bash
-task install            # Build bin/orchestrar, sync plugin + schemas, link ~/.local/bin/orchestrar
-task doctor             # Run plugin validate, PATH check, health, status, state, metrics
+curl -fsSL https://raw.githubusercontent.com/pinedamg/orchestrAR/main/install.sh | sh
+```
+
+Verifies SHA-256 against the latest GitHub Release (falling back to `go install` when no release tag exists), extracts the embedded Antigravity plugin + sidecars into `~/.gemini/config/plugins/orchestrar/`, links `~/.local/bin/orchestrar`, and runs `orchestrar health`.
+
+<details>
+<summary><strong>Go install / local source</strong></summary>
+
+```bash
+go install github.com/pinedamg/orchestrAR/cmd/orchestrar@main && orchestrar install
+# Or from a local clone:
+task install            # builds bin/orchestrar and runs ./bin/orchestrar install
 ```
 
 </details>
 
 <details>
-<summary><strong>plain Go</strong></summary>
+<summary><strong>Antigravity CLI validation & local directory install</strong></summary>
 
 ```bash
-CGO_ENABLED=0 go build -o bin/orchestrar ./cmd/orchestrar
-go test -count=1 ./...
-go vet ./... && gofmt -l cmd internal
+agy plugin validate . --strict
+./bin/orchestrar install
 ```
 
 </details>
 
-> Until prebuilt binaries ship via GoReleaser, run `task install` (or `task refresh`) after pulling updates so `~/.gemini/config/plugins/orchestrar/` and `~/.local/bin/orchestrar` stay in sync.
-
 ```bash
-./bin/orchestrar init --preset hexagonal     # Or: --preset clean|custom|off
-./bin/orchestrar sync                         # Compile embedded rules into .agents/rules/
-./bin/orchestrar check                        # Fail-closed check for lefthook / CI
-./bin/orchestrar report --html report.html    # Token spend + hook gate report
-./bin/orchestrar status && ./bin/orchestrar state && ./bin/orchestrar metrics
-./bin/orchestrar unlock --ttl 15m             # Temporary lease to edit protected configs
-./bin/orchestrar mode fix                     # Protect tests while fixing production code
+orchestrar watch                              # Live Bubble Tea v2 observability TUI
+orchestrar ui                                 # Embedded 2026 SSE web dashboard (127.0.0.1:4319)
+orchestrar events --repo X --folder Y         # Multi-axis human-readable telemetry feed
+orchestrar efficacy                           # Deterministic guardrail efficacy scorecard
+orchestrar init --preset hexagonal            # Or: --preset clean|custom|off
+orchestrar sync                               # Compile embedded rules into .agents/rules/
+orchestrar check                              # Fail-closed check for lefthook / CI
+orchestrar report --html report.html          # Token spend + hook gate report
+orchestrar unlock --ttl 15m                   # Temporary lease to edit protected configs
+orchestrar mode fix                           # Protect tests while fixing production code
 ```
+
+> Inside Google Antigravity, the bundled **orchestrAR Observability** sidecar (`sidecars/dashboard/sidecar.json`) launches `orchestrar ui` automatically on `ANTIGRAVITY_SIDECAR_WEB_PORT`.
 
 <img src="https://capsule-render.vercel.app/api?type=rect&color=gradient&customColorList=0,1&height=1" width="100%" alt="" />
 
@@ -156,18 +165,24 @@ graph LR
 │       ├── 📂 config/           # TOML loader, defaults, path resolution & validation
 │       ├── 📂 harnesses/        # line_budget, shell_safety, anti_cheat, tdd_red_lock, spec, breaker, arch
 │       ├── 📂 inspect/          # Read-only status, state, health & metrics inspectors
+│       ├── 📂 installer/        # Self-extracting plugin installer & atomic binary linker
 │       ├── 📂 languages/        # Go, Python, Ruby, TypeScript/JS adapters + common helpers
 │       ├── 📂 report/           # Transcript + hook event Markdown/HTML reporter
 │       ├── 📂 rules/            # Embedded semantic rules compiler (.agents/rules/)
 │       ├── 📂 state/            # Atomic JSON StateStore under $PLUGIN_DATA/state/
 │       ├── 📂 stopgate/         # Adaptive light/medium Stop hook runner
-│       └── 📂 telemetry/        # Append-only JSONL event sink
+│       ├── 📂 telemetry/        # Append-only JSONL event sink
+│       ├── 📂 tui/              # Live Bubble Tea v2 observability TUI
+│       └── 📂 webui/            # Embedded 2026 live SSE web dashboard
 ├── 📂 docs/                     # protocol/harness-v1.md, analysis/, rfcs/
 ├── 📂 schemas/                  # Taplo-compatible orchestrar.schema.json
+├── 📂 sidecars/                 # Native Antigravity Observability web sidecar
 ├── 📂 skills/spec-tdd-workflow/ # Bundled Spec -> TDD-RED -> Implement -> Verify skill
 ├── 📂 workflows/                # spec_tdd_loop.py for Antigravity run_workflow
 ├── 📂 assets/                   # Plugin logo (SVG)
 ├── 📂 .github/workflows/        # CI (ci.yml) and GoReleaser (release.yml)
+├── 📄 bundle.go                 # go:embed plugin bundle for single-binary install
+├── 📄 install.sh                # POSIX 1-line installer (SHA-256 + go install fallback)
 ├── 📄 plugin.json               # Antigravity plugin manifest
 ├── 📄 hooks.json                # PreToolUse, PostToolUse & Stop hooks
 ├── 📄 orchestrar.toml           # Default governance configuration
