@@ -107,6 +107,7 @@ task install            # builds bin/orchestrar and runs ./bin/orchestrar instal
 
 ```bash
 agy plugin validate . --strict
+agy plugin validate marketplace.json --strict
 ./bin/orchestrar install
 ```
 
@@ -184,6 +185,7 @@ graph LR
 ├── 📄 bundle.go                 # go:embed plugin bundle for single-binary install
 ├── 📄 install.sh                # POSIX 1-line installer (SHA-256 + go install fallback)
 ├── 📄 plugin.json               # Antigravity plugin manifest
+├── 📄 marketplace.json          # Antigravity plugin catalog (pinned release SHA-256)
 ├── 📄 hooks.json                # PreToolUse, PostToolUse & Stop hooks
 ├── 📄 orchestrar.toml           # Default governance configuration
 ├── 📄 lefthook.yml              # Local pre-commit & pre-push hooks

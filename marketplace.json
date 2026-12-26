@@ -1,0 +1,14 @@
+{
+  "name": "orchestrar-marketplace",
+  "plugins": [
+    {
+      "name": "orchestrar",
+      "version": "2.0.0",
+      "description": "Deterministic pre-write, AST shell-safety, anti-cheat, architecture, and TDD RED-Lock guardrails for Google Antigravity CLI.",
+      "source": {
+        "url": "https://github.com/pinedamg/orchestrAR/releases/download/v2.0.0/orchestrar_2.0.0_linux_amd64.zip",
+        "sha256": "cc25a7ca2c7877d72f2904775697757a677f304132028e73ca83bfb74f67af5c"
+      }
+    }
+  ]
+}
