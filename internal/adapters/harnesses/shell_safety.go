@@ -11,7 +11,10 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-const ShellSafetyRule = "shell_safety"
+const (
+	ShellSafetyRule     = "shell_safety"
+	maxShellScriptDepth = 3
+)
 
 var quotedStringRe = regexp.MustCompile(`'[^']*'|"(\\.|[^"\\])*"`)
 
@@ -39,7 +42,10 @@ func (h *ShellSafetyHarness) Supports(kind domain.EventKind) bool {
 }
 
 func (h *ShellSafetyHarness) Evaluate(_ context.Context, ev domain.Event) domain.Decision {
-	raw := strings.TrimSpace(ev.Command)
+	return h.evalScript(strings.TrimSpace(ev.Command), ev.IsDaemon, 0)
+}
+
+func (h *ShellSafetyHarness) evalScript(raw string, isDaemon bool, depth int) domain.Decision {
 	if raw == "" {
 		return domain.AllowDecision(ShellSafetyRule)
 	}
@@ -68,7 +74,7 @@ func (h *ShellSafetyHarness) Evaluate(_ context.Context, ev domain.Event) domain
 				results = append(results, d)
 			}
 		case *syntax.CallExpr:
-			if d := h.evalCallExpr(n, raw, ev.IsDaemon); d.Kind != domain.DecisionAllow {
+			if d := h.evalCallExpr(n, isDaemon, depth); d.Kind != domain.DecisionAllow {
 				results = append(results, d)
 			}
 		}
@@ -78,7 +84,7 @@ func (h *ShellSafetyHarness) Evaluate(_ context.Context, ev domain.Event) domain
 	return domain.MergeDecisions(results)
 }
 
-func (h *ShellSafetyHarness) evalCallExpr(call *syntax.CallExpr, raw string, isDaemon bool) domain.Decision {
+func (h *ShellSafetyHarness) evalCallExpr(call *syntax.CallExpr, isDaemon bool, depth int) domain.Decision {
 	args := callArgs(call)
 	if len(args) == 0 {
 		return domain.AllowDecision(ShellSafetyRule)
@@ -95,6 +101,12 @@ func (h *ShellSafetyHarness) evalCallExpr(call *syntax.CallExpr, raw string, isD
 	expanded := expandShortFlags(rest)
 	joined := strings.Join(append([]string{cmdName}, rest...), " ")
 
+	if depth < maxShellScriptDepth && (cmdName == "sh" || cmdName == "bash" || cmdName == "zsh" || cmdName == "dash") {
+		if inner, ok := extractShellCScript(rest); ok {
+			return h.evalScript(inner, isDaemon, depth+1)
+		}
+	}
+
 	if isSelfUnlockCall(cmdName, rest) {
 		return domain.DenyWithRemediation(
 			ShellSafetyRule,
@@ -107,11 +119,12 @@ func (h *ShellSafetyHarness) evalCallExpr(call *syntax.CallExpr, raw string, isD
 		return d
 	}
 
+	patSig := commandSignatureForPatterns(cmdName, rest)
 	for _, re := range h.customDeny {
-		if re.MatchString(joined) || re.MatchString(stripQuotedStrings(raw)) {
+		if re.MatchString(patSig) {
 			return domain.DenyWithRemediation(
 				ShellSafetyRule,
-				fmt.Sprintf("command matched configured deny_patterns: %s", joined),
+				fmt.Sprintf("command matched configured deny_patterns: %s", patSig),
 				"use a safe alternative command or review [safety].deny_patterns in orchestrar.toml with the user",
 			)
 		}
@@ -128,18 +141,27 @@ func (h *ShellSafetyHarness) evalCallExpr(call *syntax.CallExpr, raw string, isD
 	}
 
 	for _, re := range h.customForceAsk {
-		if cmdName == "coolify" && re.String() == "coolify" {
+		if re.String() == "coolify" {
 			continue
 		}
-		if re.MatchString(joined) {
+		if re.MatchString(patSig) {
 			return domain.ForceAskWithRemediation(
 				ShellSafetyRule,
-				fmt.Sprintf("command matched configured force_ask_patterns: %s", joined),
+				fmt.Sprintf("command matched configured force_ask_patterns: %s", patSig),
 				"confirm the irreversible operation explicitly with the user before executing",
 			)
 		}
 	}
 	return domain.AllowDecision(ShellSafetyRule)
+}
+
+func extractShellCScript(rest []string) (string, bool) {
+	for i := 0; i < len(rest); i++ {
+		if rest[i] == "-c" && i+1 < len(rest) {
+			return rest[i+1], true
+		}
+	}
+	return "", false
 }
 
 func evalPipeToShell(bin *syntax.BinaryCmd) domain.Decision {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -35,7 +36,7 @@ func (a *Adapter) Detect(repoRoot string) bool {
 	if !a.cfg.Enabled {
 		return false
 	}
-	return common.HasAnyFile(repoRoot, "go.mod")
+	return len(goModuleRoots(repoRoot)) > 0
 }
 
 func (a *Adapter) TestCommand() []string {
@@ -65,19 +66,43 @@ func (a *Adapter) ArchCheck(ctx context.Context, repoRoot string) domain.Decisio
 	if goBin == "" {
 		return a.missingTool("go", domain.ModeCheck)
 	}
-	cmd := exec.CommandContext(ctx, goBin, "vet", "./...")
-	cmd.Dir = repoRoot
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(out.String())
-		if msg == "" {
-			msg = err.Error()
+	modRoots := goModuleRoots(repoRoot)
+	for _, modDir := range modRoots {
+		cmd := exec.CommandContext(ctx, goBin, "vet", "./...")
+		cmd.Dir = modDir
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		cmd.Stderr = &out
+		if err := cmd.Run(); err != nil {
+			msg := strings.TrimSpace(out.String())
+			if msg == "" {
+				msg = err.Error()
+			}
+			return domain.DenyDecision(ruleGoVet, fmt.Sprintf("go vet failed (%s): %s", filepath.Base(modDir), msg))
 		}
-		return domain.DenyDecision(ruleGoVet, fmt.Sprintf("go vet failed: %s", msg))
 	}
 	return domain.AllowDecision(ruleGoVet)
+}
+
+func goModuleRoots(repoRoot string) []string {
+	if common.HasAnyFile(repoRoot, "go.mod") {
+		return []string{repoRoot}
+	}
+	entries, err := os.ReadDir(repoRoot)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || e.Name() == "node_modules" || e.Name() == "vendor" {
+			continue
+		}
+		sub := filepath.Join(repoRoot, e.Name())
+		if common.HasAnyFile(sub, "go.mod") {
+			out = append(out, sub)
+		}
+	}
+	return out
 }
 
 func (a *Adapter) runGoFmt(ctx context.Context, vf domain.VirtualFile, mode domain.ExecutionMode) domain.Decision {

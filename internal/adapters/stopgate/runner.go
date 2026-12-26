@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -82,24 +83,26 @@ func EvaluateStop(
 
 // DefaultVerify runs targeted build/test checks for LevelLight and adds checkFn for LevelMedium.
 func DefaultVerify(ctx context.Context, repoRoot string, level CheckLevel, changedFiles []string, checkFn func([]string) error) error {
-	goPkgs := touchedGoPackages(changedFiles)
-	if len(goPkgs) > 0 {
+	modOrder, byMod := touchedGoModules(repoRoot, changedFiles)
+	if len(modOrder) > 0 {
 		goBin := config.FindToolBinary("go")
 		if goBin == "" {
 			return nil
 		}
-		args := append([]string{"test", "-count=1"}, goPkgs...)
-		cmd := exec.CommandContext(ctx, goBin, args...)
-		cmd.Dir = repoRoot
-		var out bytes.Buffer
-		cmd.Stdout = &out
-		cmd.Stderr = &out
-		if err := cmd.Run(); err != nil {
-			msg := strings.TrimSpace(out.String())
-			if msg == "" {
-				msg = err.Error()
+		for _, modDir := range modOrder {
+			args := append([]string{"test", "-count=1"}, byMod[modDir]...)
+			cmd := exec.CommandContext(ctx, goBin, args...)
+			cmd.Dir = modDir
+			var out bytes.Buffer
+			cmd.Stdout = &out
+			cmd.Stderr = &out
+			if err := cmd.Run(); err != nil {
+				msg := strings.TrimSpace(out.String())
+				if msg == "" {
+					msg = err.Error()
+				}
+				return fmt.Errorf("go test failed:\n%s", msg)
 			}
-			return fmt.Errorf("go test failed:\n%s", msg)
 		}
 	}
 	if level == LevelMedium && checkFn != nil {
@@ -110,25 +113,68 @@ func DefaultVerify(ctx context.Context, repoRoot string, level CheckLevel, chang
 	return nil
 }
 
-func touchedGoPackages(changedFiles []string) []string {
-	seen := map[string]bool{}
-	var pkgs []string
+func touchedGoModules(repoRoot string, changedFiles []string) ([]string, map[string][]string) {
+	absRoot, err := filepath.Abs(repoRoot)
+	if err != nil {
+		absRoot = filepath.Clean(repoRoot)
+	}
+	seenMod := map[string]bool{}
+	seenPkg := map[string]map[string]bool{}
+	var modOrder []string
+	byMod := map[string][]string{}
+
 	for _, f := range changedFiles {
 		if strings.ToLower(filepath.Ext(f)) != ".go" {
 			continue
 		}
-		dir := filepath.ToSlash(filepath.Dir(f))
-		if dir == "." || dir == "" {
-			dir = "."
-		} else if !strings.HasPrefix(dir, "./") {
-			dir = "./" + dir
+		absFile := f
+		if !filepath.IsAbs(absFile) {
+			absFile = filepath.Join(absRoot, f)
 		}
-		if !seen[dir] {
-			seen[dir] = true
-			pkgs = append(pkgs, dir)
+		absFile = filepath.Clean(absFile)
+		fileDir := filepath.Dir(absFile)
+
+		modDir := findGoModRoot(fileDir, absRoot)
+		if modDir == "" {
+			continue
+		}
+		rel, relErr := filepath.Rel(modDir, fileDir)
+		if relErr != nil {
+			continue
+		}
+		pkg := "."
+		if rel != "." && rel != "" {
+			pkg = "./" + filepath.ToSlash(rel)
+		}
+		if !seenMod[modDir] {
+			seenMod[modDir] = true
+			modOrder = append(modOrder, modDir)
+			seenPkg[modDir] = map[string]bool{}
+		}
+		if !seenPkg[modDir][pkg] {
+			seenPkg[modDir][pkg] = true
+			byMod[modDir] = append(byMod[modDir], pkg)
 		}
 	}
-	return pkgs
+	return modOrder, byMod
+}
+
+func findGoModRoot(startDir, stopRoot string) string {
+	dir := filepath.Clean(startDir)
+	stop := filepath.Clean(stopRoot)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		if dir == stop {
+			return ""
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir || !strings.HasPrefix(parent, stop) {
+			return ""
+		}
+		dir = parent
+	}
 }
 
 func loadState(store ports.StateStore, repoRoot, convID string) (ports.SessionState, error) {

@@ -61,12 +61,15 @@ func (h *AntiCheatHarness) Evaluate(_ context.Context, ev domain.Event) domain.D
 	unlockCmd := fmt.Sprintf("orchestrar unlock --ttl %dm", leaseMin)
 
 	// Level A: Governance / policy files require a timed human unlock lease.
+	// Workflows under .github/workflows/ are only locked when the existing file enforces orchestrAR.
 	if isProtectedConfigPath(rel, h.cfg.ProtectedPaths) && !leaseActive {
-		return domain.DenyWithRemediation(
-			RuleAntiCheat,
-			fmt.Sprintf("governance file %q is locked to prevent tampering", rel),
-			fmt.Sprintf("ask the user to run in their terminal: %s", unlockCmd),
-		)
+		if !isWorkflowPath(rel) || isGovernanceWorkflow(repoRoot, rel, *ev.VirtualFile) {
+			return domain.DenyWithRemediation(
+				RuleAntiCheat,
+				fmt.Sprintf("governance file %q is locked to prevent tampering", rel),
+				fmt.Sprintf("ask the user to run in their terminal: %s", unlockCmd),
+			)
+		}
 	}
 
 	// Level B: Test file integrity (two levels: mode=fix read-only, mode=normal anti-cheat).
@@ -127,6 +130,30 @@ func (h *AntiCheatHarness) checkTestIntegrity(repoRoot, rel string, vf domain.Vi
 	}
 
 	return domain.AllowDecision(RuleAntiCheat)
+}
+
+func isWorkflowPath(rel string) bool {
+	norm := strings.ToLower(strings.TrimPrefix(filepath.ToSlash(rel), "./"))
+	return strings.HasPrefix(norm, ".github/workflows/")
+}
+
+func isGovernanceWorkflow(repoRoot, rel string, vf domain.VirtualFile) bool {
+	if !vf.Exists {
+		return false
+	}
+	if repoRoot == "" {
+		return true
+	}
+	target := vf.Path
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(repoRoot, rel)
+	}
+	raw, err := os.ReadFile(target)
+	if err != nil {
+		// Fail-closed when an existing workflow file cannot be read from disk.
+		return true
+	}
+	return strings.Contains(strings.ToLower(string(raw)), "orchestrar")
 }
 
 func (h *AntiCheatHarness) loadPolicy(repoRoot string) ports.RepoPolicyState {

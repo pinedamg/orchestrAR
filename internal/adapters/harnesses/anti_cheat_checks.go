@@ -9,7 +9,7 @@ import (
 var (
 	suppressionPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`\bt\.Skip(?:f|Now)?\s*\(`),
-		regexp.MustCompile(`\.(?:skip|only)\s*\(`),
+		regexp.MustCompile(`\b(?:it|test|describe|context|suite|xit|xdescribe)\.(?:skip|only)\s*\(`),
 		regexp.MustCompile(`@pytest\.mark\.(?:skip|xfail)\b`),
 		regexp.MustCompile(`//\s*nolint\b`),
 		regexp.MustCompile(`#\s*noqa\b`),

@@ -34,10 +34,6 @@ var mutatingCoolifyVerbs = map[string]bool{
 	"create": true, "update": true, "set": true, "unset": true, "sync": true,
 }
 
-var devServerBinaries = map[string]bool{
-	"vite": true, "nodemon": true, "flask": true, "flutter": true,
-}
-
 func callArgs(call *syntax.CallExpr) []string {
 	out := make([]string, 0, len(call.Args))
 	for _, w := range call.Args {
@@ -142,6 +138,9 @@ func isSensitiveRedirectTarget(target string) (string, bool) {
 }
 
 func isReadOnlyCoolify(rest []string) bool {
+	if hasFlag(rest, "--help") || hasFlag(rest, "-h") || hasFlag(rest, "--version") || hasFlag(rest, "-v") {
+		return true
+	}
 	hasMutating := false
 	hasReadOnly := false
 	for _, tok := range rest {
@@ -174,7 +173,7 @@ func evalDangerousCall(cmdName string, rest, expanded []string, joined string, c
 		return domain.DenyWithRemediation(ShellSafetyRule, "foreground dev server would block the agent loop indefinitely", "set IsDaemon=true on run_command or use detached mode (-d for docker compose up)")
 	}
 
-	if cmdName == "rm" && hasFlag(expanded, "-r") && hasFlag(expanded, "-f") {
+	if cmdName == "rm" && hasFlag(expanded, "-r") && hasFlag(expanded, "-f") && !isSafeEphemeralRm(rest) {
 		return domain.DenyWithRemediation(ShellSafetyRule, "destructive recursive force removal (rm -rf) is blocked", "remove specific files explicitly or ask the user to confirm manual deletion")
 	}
 	if cmdName == "git" && hasToken(rest, "reset") && hasFlag(rest, "--hard") {
@@ -228,25 +227,6 @@ func evalForceAskCall(cmdName string, rest, expanded []string, joined string) do
 		}
 	}
 	return domain.AllowDecision(ShellSafetyRule)
-}
-
-func isForegroundDevServer(cmdName string, rest, expanded []string) bool {
-	if devServerBinaries[cmdName] {
-		return true
-	}
-	if (cmdName == "npm" || cmdName == "pnpm" || cmdName == "bun" || cmdName == "yarn") && (hasToken(rest, "dev") || hasToken(rest, "start")) {
-		return true
-	}
-	if (cmdName == "docker" && hasToken(rest, "compose") && hasToken(rest, "up")) || (cmdName == "docker-compose" && hasToken(rest, "up")) {
-		return !(hasFlag(expanded, "-d") || hasFlag(rest, "--detach"))
-	}
-	if cmdName == "rails" && (hasToken(rest, "s") || hasToken(rest, "server")) {
-		return true
-	}
-	if cmdName == "cargo" && hasToken(rest, "watch") {
-		return true
-	}
-	return false
 }
 
 func hasFlag(args []string, flag string) bool {
