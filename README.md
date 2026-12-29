@@ -81,6 +81,24 @@ Joins native Antigravity `transcript.jsonl` tokens with `$PLUGIN_DATA/events.jso
 </tr>
 </table>
 
+## Observability Showcase
+
+> *Screenshots below use synthetic demo data (`payments-api`, `checkout-web`, `infra-cli`).*
+
+![orchestrAR Live Governance Web Dashboard](docs/assets/dashboard-overview.png)
+*`orchestrar ui` (also embedded as a native Antigravity Sidecar) — real-time SSE KPIs, throughput & latency charts, multi-axis `repo` / `folder` / `session` filtering, and human-readable trace inspection.*
+
+<details>
+<summary><strong>More views: Efficacy &amp; Guardrail Liveness · Live Terminal TUI (<code>orchestrar watch</code>)</strong></summary>
+
+### Guardrail Efficacy & Risk Tiers (`orchestrar ui`)
+![orchestrAR Efficacy & Guardrail Liveness](docs/assets/dashboard-efficacy.png)
+
+### Live Terminal TUI (`orchestrar watch`)
+![orchestrAR Bubble Tea v2 Live TUI](docs/assets/tui-watch.png)
+
+</details>
+
 ## Quick Start
 
 **One-command install (recommended):**
