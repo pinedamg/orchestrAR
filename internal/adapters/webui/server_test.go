@@ -228,3 +228,33 @@ func readNextSSESnapshot(br *bufio.Reader) (string, error) {
 		}
 	}
 }
+
+func TestWebUIAccessibilityMarkup(t *testing.T) {
+	repo, dataDir := seedWebUITestData(t)
+	srv := httptest.NewServer(NewHandler(Options{CWD: repo, DataDir: dataDir}))
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, _ := io.ReadAll(resp.Body)
+	html := string(body)
+
+	for _, want := range []string{
+		`<h1 class="brand-title">`,
+		`role="tablist"`,
+		`role="tab"`,
+		`aria-controls="view-overview"`,
+		`role="tabpanel"`,
+		`id="chart-throughput" class="telemetry-canvas" role="img"`,
+		`id="chart-latency" class="telemetry-canvas" role="img"`,
+		`<meta name="description"`,
+		`rel="icon"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("index.html missing accessibility/SEO markup %q", want)
+		}
+	}
+}

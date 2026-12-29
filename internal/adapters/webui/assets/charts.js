@@ -1,7 +1,14 @@
 (() => {
+  let colorProbe = null;
   function cssColor(name, fallback) {
-    const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return val || fallback;
+    if (!colorProbe) {
+      colorProbe = document.createElement('span');
+      colorProbe.hidden = true;
+      document.body.appendChild(colorProbe);
+    }
+    colorProbe.style.color = `var(${name}, ${fallback})`;
+    const resolved = getComputedStyle(colorProbe).color.trim();
+    return resolved || fallback;
   }
 
   function prepCanvas(canvas) {

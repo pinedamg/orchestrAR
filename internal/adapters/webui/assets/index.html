@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="description" content="orchestrAR live governance, telemetry, and guardrail efficacy dashboard.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Cpath d='M16 5l9 11-9 11-9-11z' fill='%2338bdf8'/%3E%3C/svg%3E">
   <title>orchestrAR — Live Governance &amp; Efficacy Dashboard</title>
   <link rel="stylesheet" href="/assets/styles.css">
 </head>
@@ -11,17 +13,17 @@
   <header class="topbar">
     <div class="brand">
       <span class="logo-mark" aria-hidden="true">◆</span>
-      <span class="brand-title">orchestrAR</span>
+      <h1 class="brand-title">orchestrAR</h1>
       <span id="live-pill" class="status-pill status-live"><span aria-hidden="true">●</span> Connecting</span>
       <span id="policy-pill" class="status-pill">Policy: normal</span>
       <span id="tdd-pill" class="status-pill">TDD: IDLE</span>
     </div>
 
-    <nav class="tabs" aria-label="Dashboard views">
-      <button type="button" class="tab-btn active" data-view="overview" aria-selected="true">Overview</button>
-      <button type="button" class="tab-btn" data-view="feed" aria-selected="false">Live Feed</button>
-      <button type="button" class="tab-btn" data-view="efficacy" aria-selected="false">Efficacy &amp; Guardrails</button>
-      <button type="button" class="tab-btn" data-view="explorer" aria-selected="false">Repo · Folder · Session</button>
+    <nav class="tabs" role="tablist" aria-label="Dashboard views">
+      <button type="button" id="tab-overview" class="tab-btn active" role="tab" data-view="overview" aria-controls="view-overview" aria-selected="true">Overview</button>
+      <button type="button" id="tab-feed" class="tab-btn" role="tab" data-view="feed" aria-controls="view-feed" aria-selected="false">Live Feed</button>
+      <button type="button" id="tab-efficacy" class="tab-btn" role="tab" data-view="efficacy" aria-controls="view-efficacy" aria-selected="false">Efficacy &amp; Guardrails</button>
+      <button type="button" id="tab-explorer" class="tab-btn" role="tab" data-view="explorer" aria-controls="view-explorer" aria-selected="false">Repo · Folder · Session</button>
     </nav>
 
     <label class="theme-control">
@@ -56,7 +58,7 @@
   </section>
 
   <main class="workspace">
-    <section id="view-overview" class="view active">
+    <section id="view-overview" class="view active" role="tabpanel" aria-labelledby="tab-overview">
       <h2 id="heading-overview" tabindex="-1" class="view-heading">Live Governance Overview</h2>
       <div class="kpi-grid" id="kpi-grid"></div>
       <div class="charts-grid">
@@ -65,14 +67,14 @@
             <h3>Throughput &amp; Interventions</h3>
             <span class="legend"><i class="dot dot-ok"></i>Allow <i class="dot dot-hit"></i>Interventions</span>
           </div>
-          <canvas id="chart-throughput" class="telemetry-canvas"></canvas>
+          <canvas id="chart-throughput" class="telemetry-canvas" role="img" aria-label="Throughput and guardrail interventions over time"></canvas>
         </article>
         <article class="panel chart-panel">
           <div class="panel-head">
             <h3>Hook Latency (ms)</h3>
             <span class="legend"><i class="dot dot-p50"></i>p50 <i class="dot dot-p95"></i>p95</span>
           </div>
-          <canvas id="chart-latency" class="telemetry-canvas"></canvas>
+          <canvas id="chart-latency" class="telemetry-canvas" role="img" aria-label="Hook latency p50 and p95 in milliseconds over time"></canvas>
         </article>
       </div>
       <div class="bento-lower">
@@ -87,7 +89,7 @@
       </div>
     </section>
 
-    <section id="view-feed" class="view" hidden>
+    <section id="view-feed" class="view" role="tabpanel" aria-labelledby="tab-feed" hidden>
       <h2 id="heading-feed" tabindex="-1" class="view-heading">Live Human-Readable Event Feed</h2>
       <article class="panel">
         <div class="table-wrap">
@@ -101,7 +103,7 @@
       </article>
     </section>
 
-    <section id="view-efficacy" class="view" hidden>
+    <section id="view-efficacy" class="view" role="tabpanel" aria-labelledby="tab-efficacy" hidden>
       <h2 id="heading-efficacy" tabindex="-1" class="view-heading">Guardrail Efficacy &amp; Risk Tiers</h2>
       <div class="tier-grid" id="tier-grid"></div>
       <article class="panel">
@@ -117,7 +119,7 @@
       </article>
     </section>
 
-    <section id="view-explorer" class="view" hidden>
+    <section id="view-explorer" class="view" role="tabpanel" aria-labelledby="tab-explorer" hidden>
       <h2 id="heading-explorer" tabindex="-1" class="view-heading">Categorized Explorer — Repo · Folder · Session</h2>
       <div class="explorer-grid">
         <article class="panel">
@@ -138,7 +140,7 @@
 
   <dialog id="event-dialog" closedby="any" aria-labelledby="dialog-title">
     <div class="dialog-head">
-      <h1 id="dialog-title">Event Trace Inspector</h1>
+      <h2 id="dialog-title">Event Trace Inspector</h2>
       <form method="dialog"><button type="submit" class="btn-secondary" autofocus>Close</button></form>
     </div>
     <div id="dialog-body" class="dialog-body"></div>

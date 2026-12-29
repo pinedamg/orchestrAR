@@ -210,7 +210,7 @@ All guardrails live in [`orchestrar.toml`](orchestrar.toml), validated by the Ta
 <!-- readme-gen:start:health -->
 | Category | Status | Score |
 |:---------|:------:|------:|
-| Tests (28 `*_test.go` files, offline) | `████████████████████` | 100% |
+| Tests (40 `*_test.go` files, offline) | `████████████████████` | 100% |
 | CI/CD (CI + GoReleaser workflows) | `████████████████████` | 100% |
 | Type Safety (Go `1.27.5` + `go vet` + JSON Schema) | `████████████████████` | 100% |
 | Documentation (README, CONTRIBUTING, RFC, protocol) | `████████████████░░░░` | 80% |

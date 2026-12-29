@@ -1,5 +1,7 @@
 # Evaluación de Valor Neto de Ingeniería: `orchestrAR` vs. Google Antigravity Nativo
 
+> **Nota histórica:** Auditoría del legacy Python v1 (archivado en `archive/kernel-v1`) que fundamentó la arquitectura Go de `orchestrAR v2`.
+
 **Fórmula de evaluación:**
 `Valor Neto = (Problema real y verificado resuelto) − (TCO de mantenimiento + Fragilidad de acoplamiento al host + Fricción UX) − (Costo de oportunidad de una alternativa nativa 80/20)`
 

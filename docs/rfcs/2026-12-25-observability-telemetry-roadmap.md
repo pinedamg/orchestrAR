@@ -1,6 +1,6 @@
 # Roadmap & RFC 2026-12-25: Telemetría Industrial, Eficacia Verificable y Visualización 2026
 
-- **Estado:** Propuesto (Roadmap aprobado en estructura: Fase 1 → Fase 2 → Fase 3 + Backlog)
+- **Estado:** Implementado (Fases 1–3 publicadas en v2.0.0; MCP read-only omitido para evitar inflación de contexto; Backlog B1–B3 pendiente)
 - **Fecha:** `2026-12-25`
 - **Host objetivo:** Google Antigravity CLI `1.6.2+` (binario estático Go, `CGO_ENABLED=0`)
 - **Base de evidencia:**

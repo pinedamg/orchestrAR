@@ -1,6 +1,6 @@
 # RFC 2026-12-20: `orchestrAR v2` — Plugin Nativo de Gobernanza Determinista para Google Antigravity
 
-- **Estado:** Propuesto (pendiente de aprobación para Fase 0)
+- **Estado:** Implementado en v2.0.0 (documento histórico de diseño)
 - **Fecha:** 2026-12-20
 - **Host objetivo:** Google Antigravity CLI `1.6.1+` (exclusivo)
 - **Base de evidencia:** [`docs/analysis/antigravity-orchestrator-comparison.md`](../analysis/antigravity-orchestrator-comparison.md) y [`docs/rfcs/2026-11-06-pluggable-governance-and-shims.md`](2026-11-06-pluggable-governance-and-shims.md)

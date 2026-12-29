@@ -18,7 +18,7 @@ CGO_ENABLED=0 go build -o bin/orchestrar ./cmd/orchestrar   # or: task build
 - `internal/core/domain/` — pure types and decision precedence (`deny > force_ask > warn > allow`).
 - `internal/core/ports/` — small interfaces (`Harness`, `LanguageAdapter`, `RuleCompiler`, `EventSink`, `StateStore`).
 - `internal/core/app/` — dispatcher aggregating harnesses, language adapters, and hook telemetry.
-- `internal/adapters/` — Antigravity payload/virtual-file parser, `agentplugins` adapter, TOML config loader, atomic JSON `StateStore`, built-in harnesses, language adapters, stop gate, rule compiler, JSONL telemetry sink, inspectors, and report generator.
+- `internal/adapters/` — Antigravity payload/virtual-file parser, `agentplugins` adapter, TOML config loader, atomic JSON `StateStore`, built-in harnesses, language adapters, stop gate, rule compiler, JSONL telemetry sink, inspectors, `installer/`, `tui/`, `webui/`, and report generator.
 
 `internal/core/` must never import from `internal/adapters/`.
 
@@ -54,7 +54,7 @@ Implement the [Harness Protocol v1](docs/protocol/harness-v1.md) (`Event` JSON o
 ## Testing
 
 ```bash
-go test -count=1 ./...        # Full offline unit test suite (28 *_test.go files)
+go test -count=1 ./...        # Full offline unit test suite (40 *_test.go files)
 task bench-hook               # 5-run subprocess latency benchmark for hook --pre
 ```
 
