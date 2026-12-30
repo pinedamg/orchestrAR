@@ -41,6 +41,8 @@ type Event struct {
 	RepoRoot        string        `json:"repo_root,omitempty"`
 	CWD             string        `json:"cwd"`
 	ConversationID  string        `json:"conversation_id,omitempty"`
+	SessionTitle    string        `json:"session_title,omitempty"`
+	Provider        string        `json:"provider,omitempty"`
 	TranscriptPath  string        `json:"transcript_path,omitempty"`
 	ArtifactDir     string        `json:"artifact_dir,omitempty"`
 	StepIdx         int           `json:"step_idx,omitempty"`

@@ -14,6 +14,7 @@ type EventFilter struct {
 	Repo     string
 	Folder   string
 	Session  string
+	Provider string
 	Decision string
 	Rule     string
 	Limit    int
@@ -33,6 +34,7 @@ type HarnessLiveness struct {
 // BucketStat aggregates event counts and interventions for a repo, folder, or session axis.
 type BucketStat struct {
 	Key      string `json:"key"`
+	Label    string `json:"label,omitempty"`
 	Total    int    `json:"total"`
 	Allow    int    `json:"allow"`
 	Deny     int    `json:"deny"`
@@ -64,6 +66,7 @@ type EfficacyReport struct {
 	ByRepo             []BucketStat      `json:"by_repo"`
 	ByFolder           []BucketStat      `json:"by_folder"`
 	BySession          []BucketStat      `json:"by_session"`
+	ByProvider         []BucketStat      `json:"by_provider"`
 }
 
 // FilterEntries returns normalized entries matching all populated fields in filter.
@@ -72,6 +75,7 @@ func FilterEntries(entries []ports.TelemetryEntry, filter EventFilter) []ports.T
 	repoF := strings.ToLower(strings.TrimSpace(filter.Repo))
 	folderF := strings.ToLower(strings.Trim(filepath.ToSlash(strings.TrimSpace(filter.Folder)), "/"))
 	sessionF := strings.ToLower(strings.TrimSpace(filter.Session))
+	providerF := normalizeProviderAlias(filter.Provider)
 	decF := strings.ToLower(strings.TrimSpace(filter.Decision))
 	ruleF := strings.ToLower(strings.TrimSpace(filter.Rule))
 
@@ -84,7 +88,10 @@ func FilterEntries(entries []ports.TelemetryEntry, filter EventFilter) []ports.T
 		if folderF != "" && !matchesFolder(e.Folder, folderF) {
 			continue
 		}
-		if sessionF != "" && !strings.HasPrefix(strings.ToLower(e.ConversationID), sessionF) {
+		if sessionF != "" && !matchesSession(e, sessionF) {
+			continue
+		}
+		if providerF != "" && normalizeProviderAlias(e.Provider) != providerF {
 			continue
 		}
 		if decF != "" && strings.ToLower(string(e.Decision)) != decF {
@@ -114,6 +121,7 @@ func ComputeEfficacy(entries []ports.TelemetryEntry, enabledHarnesses []string) 
 	repoBuckets := map[string]*BucketStat{}
 	folderBuckets := map[string]*BucketStat{}
 	sessionBuckets := map[string]*BucketStat{}
+	providerBuckets := map[string]*BucketStat{}
 
 	// Track per-(session, target) deny episodes for recovery and loop detection.
 	type epState struct {
@@ -147,9 +155,14 @@ func ComputeEfficacy(entries []ports.TelemetryEntry, enabledHarnesses []string) 
 		}
 
 		recordLiveness(accMap, e)
-		addBucket(repoBuckets, repoLabel(e.Repo), e.Decision)
+		addBucket(repoBuckets, RepoLabel(e.Repo), e.Decision)
 		addBucket(folderBuckets, nonEmptyOr(e.Folder, "."), e.Decision)
-		addBucket(sessionBuckets, nonEmptyOr(e.ConversationID, "unknown"), e.Decision)
+		addBucket(providerBuckets, nonEmptyOr(e.Provider, "antigravity"), e.Decision)
+		sesKey := nonEmptyOr(e.ConversationID, "unknown")
+		addBucket(sessionBuckets, sesKey, e.Decision)
+		if e.SessionTitle != "" {
+			sessionBuckets[sesKey].Label = e.SessionTitle
+		}
 
 		key := e.ConversationID + "\x00" + e.Target
 		if e.Decision == domain.DecisionDeny && e.Target != "" {
@@ -167,7 +180,8 @@ func ComputeEfficacy(entries []ports.TelemetryEntry, enabledHarnesses []string) 
 			}
 		} else if e.Decision == domain.DecisionAllow && e.Target != "" {
 			if st, exists := pending[key]; exists && !st.resolved {
-				if e.StepIdx == 0 || st.step == 0 || e.StepIdx-st.step <= 3 {
+				delta := e.StepIdx - st.step
+				if e.StepIdx == 0 || st.step == 0 || (delta >= 0 && delta <= 3) {
 					rep.RecoveredCount++
 					st.resolved = true
 				}
@@ -176,8 +190,8 @@ func ComputeEfficacy(entries []ports.TelemetryEntry, enabledHarnesses []string) 
 	}
 
 	sort.Float64s(lats)
-	rep.P50MS = percentileFloat(lats, 50)
-	rep.P95MS = percentileFloat(lats, 95)
+	rep.P50MS = PercentileFloat(lats, 50)
+	rep.P95MS = PercentileFloat(lats, 95)
 	rep.MaxMS = lats[len(lats)-1]
 
 	if rep.DenyEpisodes > 0 {
@@ -193,5 +207,6 @@ func ComputeEfficacy(entries []ports.TelemetryEntry, enabledHarnesses []string) 
 	rep.ByRepo = sortBuckets(repoBuckets)
 	rep.ByFolder = sortBuckets(folderBuckets)
 	rep.BySession = sortBuckets(sessionBuckets)
+	rep.ByProvider = sortBuckets(providerBuckets)
 	return rep
 }

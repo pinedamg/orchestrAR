@@ -1,9 +1,12 @@
 (() => {
-  const state = { snap: null, es: null, activeView: 'overview', filters: { repo: '', folder: '', session: '', decision: '', rule: '', q: '' } };
+  const state = { snap: null, es: null, activeView: 'overview', filters: { provider: '', repo: '', folder: '', session: '', decision: '', rule: '', q: '' } };
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const decIcon = { allow: '✓', warn: '⚠', force_ask: '?', deny: '✕' };
   const stIcon = { ACTIVE: '●', GUARDING: '◐', SILENT: '○', DEGRADED: '▲' };
+  const provMap = { antigravity: 'AGY', claude: 'CLD', codex: 'CDX', agentplugins: 'AP' };
+  const provLabel = (p) => provMap[p] || (p ? p.slice(0, 3).toUpperCase() : 'AGY');
+  const provBadge = (p) => `<span class="p-badge p-${esc(p || 'antigravity')}">${esc(provLabel(p))}</span>`;
 
   function queryString() {
     const p = new URLSearchParams();
@@ -29,9 +32,25 @@
 
   function syncSelect(id, options, current, allLabel) {
     const sel = $(id);
-    const prev = current;
-    sel.innerHTML = `<option value="">${esc(allLabel)}</option>` + options.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
-    sel.value = prev;
+    const sig = JSON.stringify([allLabel, ...options]);
+    if (sel.dataset.sig !== sig) {
+      sel.dataset.sig = sig;
+      sel.innerHTML = `<option value="">${esc(allLabel)}</option>` + options.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+    }
+    sel.value = current;
+  }
+
+  function syncSessionSelect(id, opts, fallbackIds, current, allLabel) {
+    const sel = $(id);
+    const items = (opts && opts.length)
+      ? opts.map((o) => `<option value="${esc(o.id)}">${esc(o.label)}${o.provider ? ' · ' + esc(o.provider) : ''}</option>`)
+      : (fallbackIds || []).map((v) => `<option value="${esc(v)}">${esc(v)}</option>`);
+    const sig = JSON.stringify([allLabel, ...items]);
+    if (sel.dataset.sig !== sig) {
+      sel.dataset.sig = sig;
+      sel.innerHTML = `<option value="">${esc(allLabel)}</option>` + items.join('');
+    }
+    sel.value = current;
   }
 
   function render() {
@@ -43,9 +62,11 @@
     $('tdd-pill').textContent = `TDD: ${s.policy.tdd_status}`;
     $('match-count').textContent = `${eff.total_events} / ${s.total_all} events`;
 
+    syncSelect('f-provider', s.facets.providers || [], state.filters.provider, 'All providers');
     syncSelect('f-repo', s.facets.repos || [], state.filters.repo, 'All repos');
     syncSelect('f-folder', s.facets.folders || [], state.filters.folder, 'All folders');
-    syncSelect('f-session', s.facets.sessions || [], state.filters.session, 'All sessions');
+    syncSessionSelect('f-session', s.facets.session_options, s.facets.sessions, state.filters.session, 'All sessions');
+    $('f-decision').value = state.filters.decision;
     syncSelect('f-rule', s.facets.rules || [], state.filters.rule, 'All guardrails');
 
     const hits = eff.deny_count + eff.force_ask_count + eff.warn_count;
@@ -69,6 +90,7 @@
     renderLiveness('full-liveness', eff.liveness || [], true);
     renderEvents('overview-events', (s.events || []).slice(0, 8), false);
     renderEvents('full-feed', s.events || [], true);
+    renderBuckets('bucket-provider', eff.by_provider || [], 'provider');
     renderBuckets('bucket-repo', eff.by_repo || [], 'repo');
     renderBuckets('bucket-folder', eff.by_folder || [], 'folder');
     renderBuckets('bucket-session', eff.by_session || [], 'session');
@@ -77,19 +99,23 @@
 
   function renderLiveness(id, rows, full) {
     const tbody = $(id).querySelector('tbody');
+    const cols = full ? 6 : 5;
     tbody.innerHTML = rows.map((h) => {
       const rate = full ? `<td class="num">${h.hit_rate_pct.toFixed(1)}%</td>` : '';
       return `<tr><td class="mono">${esc(h.name)}</td><td><span class="badge b-${esc(h.status)}">${stIcon[h.status] || '○'} ${esc(h.status)}</span></td><td class="num">${h.evaluated}</td><td class="num">${h.hits}</td>${rate}<td class="num">${h.p50_us}</td></tr>`;
-    }).join('') || `<tr><td colspan="6" class="muted">No guardrail activity yet.</td></tr>`;
+    }).join('') || `<tr><td colspan="${cols}" class="muted">No guardrail activity yet.</td></tr>`;
   }
 
   function renderEvents(id, rows, full) {
     const tbody = $(id).querySelector('tbody');
+    const cols = full ? 5 : 4;
     tbody.innerHTML = rows.map((e, idx) => {
-      const loc = `${e.repo_short} · ${e.folder || '.'} · ${e.session_short}`;
+      const sesLbl = esc(e.session_label || e.session_short);
+      const sesHtml = `<span title="${esc(e.conversation_id)}">${sesLbl}</span>`;
+      const loc = `${provBadge(e.provider)} ${esc(e.repo_short)} · ${esc(e.folder || '.')} · ${sesHtml}`;
       const lat = full ? `<td class="num mono">${e.latency_ms.toFixed(2)}ms</td>` : '';
-      return `<tr class="clickable" data-idx="${idx}" tabindex="0"><td class="mono">${esc(e.short_ts)}</td><td><span class="badge b-${esc(e.decision)}">${decIcon[e.decision] || '·'} ${esc(e.decision.toUpperCase())}</span></td><td class="mono">${esc(loc)}</td><td>${esc(e.summary)}</td>${lat}</tr>`;
-    }).join('') || `<tr><td colspan="5" class="muted">No matching events.</td></tr>`;
+      return `<tr class="clickable" data-idx="${idx}" tabindex="0"><td class="mono">${esc(e.short_ts)}</td><td><span class="badge b-${esc(e.decision)}">${decIcon[e.decision] || '·'} ${esc(e.decision.toUpperCase())}</span></td><td class="mono">${loc}</td><td>${esc(e.summary)}</td>${lat}</tr>`;
+    }).join('') || `<tr><td colspan="${cols}" class="muted">No matching events.</td></tr>`;
     tbody.querySelectorAll('tr.clickable').forEach((tr) => {
       const open = () => openEventDialog(rows[Number(tr.dataset.idx)]);
       tr.addEventListener('click', open);
@@ -99,7 +125,13 @@
 
   function renderBuckets(id, rows, axis) {
     const tbody = $(id).querySelector('tbody');
-    tbody.innerHTML = rows.map((b) => `<tr class="clickable" data-key="${esc(b.key)}" tabindex="0"><td class="mono">${esc(b.key)}</td><td class="num">${b.total}</td><td class="num">${b.deny}</td><td class="num">${b.force_ask}</td><td class="num">${b.warn}</td></tr>`).join('') || `<tr><td colspan="5" class="muted">No entries.</td></tr>`;
+    tbody.innerHTML = rows.map((b) => {
+      const label = axis === 'session' ? (b.label || b.key) : b.key;
+      const cell = axis === 'provider' ? `${provBadge(b.key)} ${esc(b.key)}` : `<span title="${esc(b.key)}">${esc(label)}</span>`;
+      const clickable = b.key && b.key !== 'unknown';
+      const attrs = clickable ? `class="clickable" data-key="${esc(b.key)}" tabindex="0"` : '';
+      return `<tr ${attrs}><td class="mono">${cell}</td><td class="num">${b.total}</td><td class="num">${b.deny}</td><td class="num">${b.force_ask}</td><td class="num">${b.warn}</td></tr>`;
+    }).join('') || `<tr><td colspan="5" class="muted">No entries.</td></tr>`;
     tbody.querySelectorAll('tr.clickable').forEach((tr) => {
       const apply = () => {
         state.filters[axis] = tr.dataset.key;
@@ -107,7 +139,7 @@
         switchView('feed');
       };
       tr.addEventListener('click', apply);
-      tr.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') apply(); });
+      tr.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); apply(); } });
     });
   }
 
@@ -119,8 +151,9 @@
       <p><strong>${esc(e.summary)}</strong></p>
       <div class="meta-grid">
         <div class="meta-item"><span>Decision</span>${esc(e.decision.toUpperCase())}</div>
+        <div class="meta-item"><span>Provider</span>${provBadge(e.provider)} ${esc(e.provider || 'antigravity')}</div>
         <div class="meta-item"><span>Repo / Folder</span><span class="mono">${esc(e.repo_short)} / ${esc(e.folder || '.')}</span></div>
-        <div class="meta-item"><span>Session / Step</span><span class="mono">${esc(e.conversation_id || '-')} (#${e.step_idx})</span></div>
+        <div class="meta-item"><span>Session / Step</span>${e.session_title ? `<strong>${esc(e.session_title)}</strong> ` : ''}<span class="mono">${esc(e.conversation_id || '-')} (#${e.step_idx})</span></div>
         <div class="meta-item"><span>Latency / Hook</span><span class="mono">${e.latency_ms.toFixed(3)}ms · ${esc(e.hook_kind)}</span></div>
       </div>
       ${e.target ? `<div class="meta-item"><span>Target</span><span class="mono">${esc(e.target)}</span></div>` : ''}
@@ -152,7 +185,7 @@
   }
 
   document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
-  ['repo', 'folder', 'session', 'decision', 'rule'].forEach((k) => {
+  ['provider', 'repo', 'folder', 'session', 'decision', 'rule'].forEach((k) => {
     $(`f-${k}`).addEventListener('change', (ev) => { state.filters[k] = ev.target.value; connectStream(); });
   });
   let searchTimer;
@@ -161,7 +194,8 @@
     searchTimer = setTimeout(() => { state.filters.q = ev.target.value; connectStream(); }, 180);
   });
   $('f-reset').addEventListener('click', () => {
-    state.filters = { repo: '', folder: '', session: '', decision: '', rule: '', q: '' };
+    state.filters = { provider: '', repo: '', folder: '', session: '', decision: '', rule: '', q: '' };
+    $('f-decision').value = '';
     $('f-search').value = '';
     connectStream();
   });

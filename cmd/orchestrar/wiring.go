@@ -1,9 +1,6 @@
 package main
 
 import (
-	"encoding/json"
-	"io"
-
 	"github.com/pinedamg/orchestrAR/internal/adapters/harnesses"
 	"github.com/pinedamg/orchestrAR/internal/adapters/languages/golang"
 	"github.com/pinedamg/orchestrAR/internal/adapters/languages/python"
@@ -62,13 +59,4 @@ func buildDispatcher(cfg domain.Config, dataDir string) (*app.Dispatcher, []port
 		sink = telemetry.NewJSONLSink(telemetry.EventsPath(dataDir), cfg.Telemetry.MaxFileMB)
 	}
 	return app.NewDispatcher(h, langs, sink), langs
-}
-
-func writeJSON(w io.Writer, v any) {
-	data, err := json.Marshal(v)
-	if err != nil {
-		_, _ = io.WriteString(w, "{\"decision\":\"allow\"}\n")
-		return
-	}
-	_, _ = w.Write(append(data, '\n'))
 }

@@ -94,3 +94,26 @@ func TestParseStop(t *testing.T) {
 		t.Fatalf("unexpected stop payload: %+v", p)
 	}
 }
+
+func TestMultiReplaceAndWorkspaceFallback(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "main.go")
+	if err := os.WriteFile(path, []byte("package main\nfunc a() {}\nfunc b() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vf := BuildVirtualFile(ToolMultiReplaceFileContent, map[string]any{
+		"TargetFile": path,
+		"ReplacementChunks": []any{
+			map[string]any{"TargetContent": "func a() {}", "ReplacementContent": "func a() {\n}", "AllowMultiple": false},
+			map[string]any{"TargetContent": "func b() {}", "ReplacementContent": "func b() {\n}", "AllowMultiple": false},
+		},
+	}, dir)
+	if vf.ProspectiveLines != 5 {
+		t.Fatalf("expected 5 prospective lines, got %+v", vf)
+	}
+	raw := []byte(`{"conversationId":"c-ws","workspacePaths":["` + dir + `"],"toolCall":{"id":"t-1","name":"run_command","args":{"CommandLine":"echo hi"}}}`)
+	ev, ok, err := ParsePreToolUse(raw)
+	if err != nil || !ok || ev.CWD != dir {
+		t.Fatalf("expected workspacePaths fallback CWD=%q, got %+v ok=%v err=%v", dir, ev, ok, err)
+	}
+}

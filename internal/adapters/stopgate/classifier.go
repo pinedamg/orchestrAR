@@ -73,9 +73,24 @@ func hasImportDiff(diffText string) bool {
 			strings.HasPrefix(line, "require(") ||
 			strings.HasPrefix(line, "require ") ||
 			strings.HasPrefix(line, "require_relative ") ||
-			strings.Contains(line, `")`) && strings.Contains(line, "/") {
+			isGoImportSpecLine(line) {
 			return true
 		}
+	}
+	return false
+}
+
+func isGoImportSpecLine(line string) bool {
+	if strings.ContainsAny(line, "()") {
+		return false
+	}
+	if strings.HasPrefix(line, `"`) && strings.HasSuffix(line, `"`) && strings.Count(line, `"`) == 2 {
+		return len(line) > 2
+	}
+	fields := strings.Fields(line)
+	if len(fields) == 2 {
+		path := fields[1]
+		return strings.HasPrefix(path, `"`) && strings.HasSuffix(path, `"`) && strings.Count(path, `"`) == 2 && len(path) > 2
 	}
 	return false
 }
@@ -126,7 +141,7 @@ func CollectGitChanges(repoRoot string) ([]string, string) {
 		return nil, ""
 	}
 	var files []string
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for _, line := range strings.Split(strings.TrimRight(string(out), "\r\n"), "\n") {
 		if len(line) < 4 {
 			continue
 		}

@@ -1,0 +1,17 @@
+id: go-ansi-sprintf-pad
+language: go
+severity: error
+message: "fmt.Sprintf con padding de ancho rompe alineación ANSI sobre .Render(); usá lipgloss.NewStyle().Width(N).Render(...)"
+rule:
+  pattern: fmt.Sprintf($FMT, $$$ARGS)
+  all:
+    - has:
+        field: arguments
+        has:
+          kind: interpreted_string_literal
+          regex: "%-?[0-9]+(\\.[0-9]+)?s"
+    - has:
+        field: arguments
+        has:
+          pattern: $X.Render($$$)
+          stopBy: end

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
+	"github.com/pinedamg/orchestrAR/internal/adapters/hostdetect"
 	"github.com/pinedamg/orchestrAR/internal/adapters/state"
 	"github.com/pinedamg/orchestrAR/internal/adapters/telemetry"
 	"github.com/pinedamg/orchestrAR/internal/core/ports"
@@ -21,7 +22,7 @@ func Status(cwd, dataDir string, out io.Writer) int {
 	pluginDir := config.ResolveInstalledPluginDir()
 	installKind, binState := inspectPluginDir(pluginDir)
 
-	cfg, cfgPath, cfgErr := config.Load(repoRoot)
+	cfg, cfgPath, cfgErr := config.Load(cwd)
 	cfgLabel := cfgPath
 	if cfgLabel == "" {
 		cfgLabel = "zero-config (defaults)"
@@ -29,6 +30,7 @@ func Status(cwd, dataDir string, out io.Writer) int {
 	if cfgErr != nil {
 		cfgLabel = fmt.Sprintf("error (%v)", cfgErr)
 	}
+	hosts := hostdetect.Detect(hostdetect.DefaultEnv())
 
 	_, _ = fmt.Fprintf(out, "orchestrAR Status\n")
 	_, _ = fmt.Fprintf(out, "  plugin_dir:   %s (%s, binary=%s)\n", pluginDir, installKind, binState)
@@ -38,7 +40,8 @@ func Status(cwd, dataDir string, out io.Writer) int {
 	_, _ = fmt.Fprintf(out, "  plugin_data:  %s\n", resolvedData)
 	_, _ = fmt.Fprintf(out, "  repo_root:    %s\n", repoRoot)
 	_, _ = fmt.Fprintf(out, "  config:       %s\n", cfgLabel)
-	_, _ = fmt.Fprintf(out, "  harnesses:    %s\n", strings.Join(enabledHarnessNames(cfg), ", "))
+	_, _ = fmt.Fprintf(out, "  hosts:        %s\n", formatHostSummaries(hosts))
+	_, _ = fmt.Fprintf(out, "  harnesses:    %s\n", strings.Join(statusHarnessNames(cfg), ", "))
 	_, _ = fmt.Fprintf(out, "  languages:    %s\n", strings.Join(enabledLanguageSummaries(cfg, repoRoot), ", "))
 	_, _ = fmt.Fprintf(out, "  rules_synced: %s\n", syncedRulesSummary(repoRoot, cfg.Rules.Enabled))
 	return 0
@@ -47,7 +50,7 @@ func Status(cwd, dataDir string, out io.Writer) int {
 // State prints active TDD RED-Lock and semantic-breaker state for the current repo.
 func State(cwd, dataDir string, out io.Writer) int {
 	repoRoot := config.ResolveRepoRoot(cwd)
-	cfg, _, _ := config.Load(repoRoot)
+	cfg, _, _ := config.Load(cwd)
 	store := state.NewFileStore(dataDir)
 	sessions, err := store.ListByRepo(repoRoot)
 	if err != nil {
@@ -104,11 +107,13 @@ func State(cwd, dataDir string, out io.Writer) int {
 // PLUGIN_DATA writability, and events.jsonl freshness. Returns 1 on critical failures.
 func Health(cwd, dataDir string, out, errOut io.Writer) int {
 	repoRoot := config.ResolveRepoRoot(cwd)
-	cfg, _, _ := config.Load(repoRoot)
+	cfg, _, _ := config.Load(cwd)
 	resolvedData := config.ResolvePluginDataDir(dataDir)
 	criticalFails := 0
 
 	_, _ = fmt.Fprintf(out, "orchestrAR Health\n")
+	hosts := hostdetect.Detect(hostdetect.DefaultEnv())
+	_, _ = fmt.Fprintf(out, "  [INFO] hosts: %s\n", formatHostSummaries(hosts))
 	if err := checkWritableDir(resolvedData); err != nil {
 		criticalFails++
 		_, _ = fmt.Fprintf(errOut, "  [FAIL] plugin_data writable (%s): %v\n", resolvedData, err)

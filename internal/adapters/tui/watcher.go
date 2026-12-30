@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -12,13 +11,17 @@ import (
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
 	"github.com/pinedamg/orchestrAR/internal/adapters/inspect"
+	"github.com/pinedamg/orchestrAR/internal/adapters/sessions"
 	"github.com/pinedamg/orchestrAR/internal/adapters/state"
 	"github.com/pinedamg/orchestrAR/internal/adapters/telemetry"
 	"github.com/pinedamg/orchestrAR/internal/core/app"
 	"github.com/pinedamg/orchestrAR/internal/core/ports"
 )
 
-const pollInterval = 1500 * time.Millisecond
+const (
+	pollInterval       = 1500 * time.Millisecond
+	fsDebounceInterval = 80 * time.Millisecond
+)
 
 // Snapshot holds the latest telemetry, guardrail list, and live policy/TDD state.
 type Snapshot struct {
@@ -27,8 +30,10 @@ type Snapshot struct {
 	Entries          []ports.TelemetryEntry
 	EnabledHarnesses []string
 	Repos            []string
+	Providers        []string
 	Folders          []string
 	Sessions         []string
+	SessionNames     map[string]string
 	PolicyMode       string
 	UnlockRemainingS int64
 	TDDStatus        string
@@ -41,28 +46,34 @@ type refreshMsg struct {
 
 type fsChangeMsg struct{}
 
+type pollTickMsg struct{}
+
 // LoadSnapshot reads incremental telemetry, active repo config, and live state.
 func LoadSnapshot(cwd, dataDir string) Snapshot {
 	repoRoot := config.ResolveRepoRoot(cwd)
 	resolvedData := config.ResolvePluginDataDir(dataDir)
 	cfg, _, _ := config.Load(repoRoot)
 	rawEntries, _ := telemetry.ReadIncremental(resolvedData)
+	entries := sessions.DefaultResolver().EnrichNormalized(rawEntries)
 
-	entries := make([]ports.TelemetryEntry, 0, len(rawEntries))
 	repoSet := map[string]bool{}
+	providerSet := map[string]bool{}
 	folderSet := map[string]bool{}
 	sessionSet := map[string]bool{}
-	for _, r := range rawEntries {
-		n := app.NormalizeEntry(r)
-		entries = append(entries, n)
-		if name := shortRepo(n.Repo); name != "-" {
+	sessionNames := map[string]string{}
+	for _, n := range entries {
+		if name := app.RepoLabel(n.Repo); name != "unknown" {
 			repoSet[name] = true
+		}
+		if n.Provider != "" {
+			providerSet[n.Provider] = true
 		}
 		if n.Folder != "" {
 			folderSet[n.Folder] = true
 		}
 		if n.ConversationID != "" {
 			sessionSet[n.ConversationID] = true
+			sessionNames[n.ConversationID] = sessions.DisplayName(n.ConversationID, n.SessionTitle)
 		}
 	}
 
@@ -72,8 +83,10 @@ func LoadSnapshot(cwd, dataDir string) Snapshot {
 		Entries:          entries,
 		EnabledHarnesses: inspect.EnabledHarnessNames(cfg),
 		Repos:            sortedKeys(repoSet),
+		Providers:        sortedKeys(providerSet),
 		Folders:          sortedKeys(folderSet),
 		Sessions:         sortedKeys(sessionSet),
+		SessionNames:     sessionNames,
 		PolicyMode:       "normal",
 		TDDStatus:        "IDLE",
 		UpdatedAt:        time.Now(),
@@ -120,14 +133,39 @@ func startFSWatcher(dataDir string) (chan struct{}, func()) {
 	}
 	done := make(chan struct{})
 	go func() {
+		var timer *time.Timer
+		var timerCh <-chan time.Time
+		defer func() {
+			if timer != nil {
+				timer.Stop()
+			}
+		}()
 		for {
 			select {
 			case <-done:
 				return
-			case _, ok := <-w.Events:
+			case ev, ok := <-w.Events:
 				if !ok {
 					return
 				}
+				base := filepath.Base(ev.Name)
+				if base == "events.cache.json" || base == "events.cache.json.tmp" {
+					continue
+				}
+				if timer == nil {
+					timer = time.NewTimer(fsDebounceInterval)
+					timerCh = timer.C
+				} else {
+					if !timer.Stop() {
+						select {
+						case <-timer.C:
+						default:
+						}
+					}
+					timer.Reset(fsDebounceInterval)
+				}
+			case <-timerCh:
+				timerCh = nil
 				select {
 				case ch <- struct{}{}:
 				default:
@@ -158,7 +196,7 @@ func waitFSChange(ch chan struct{}) tea.Cmd {
 
 func tickPoll() tea.Cmd {
 	return tea.Tick(pollInterval, func(time.Time) tea.Msg {
-		return fsChangeMsg{}
+		return pollTickMsg{}
 	})
 }
 
@@ -175,22 +213,4 @@ func sortedKeys(set map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func shortRepo(repo string) string {
-	if strings.TrimSpace(repo) == "" {
-		return "-"
-	}
-	return filepath.Base(filepath.ToSlash(repo))
-}
-
-func shortSession(id string) string {
-	s := strings.TrimSpace(id)
-	if s == "" {
-		return "-"
-	}
-	if len(s) > 8 {
-		return s[:8]
-	}
-	return s
 }

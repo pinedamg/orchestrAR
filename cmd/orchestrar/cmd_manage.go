@@ -9,6 +9,7 @@ import (
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
 	"github.com/pinedamg/orchestrAR/internal/adapters/harnesses"
+	"github.com/pinedamg/orchestrAR/internal/adapters/installer"
 	"github.com/pinedamg/orchestrAR/internal/adapters/rules"
 	"github.com/pinedamg/orchestrAR/internal/adapters/state"
 	"github.com/pinedamg/orchestrAR/internal/core/ports"
@@ -67,7 +68,7 @@ func cmdInit(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "%s already exists (use --force to overwrite)\n", target)
 		return 1
 	}
-	if err := os.WriteFile(target, []byte(config.StarterTOMLWithPreset(preset)), 0o644); err != nil {
+	if err := installer.WriteFileAtomic(target, []byte(config.StarterTOMLWithPreset(preset)), 0o644); err != nil {
 		_, _ = fmt.Fprintf(stderr, "write %s: %v\n", target, err)
 		return 1
 	}

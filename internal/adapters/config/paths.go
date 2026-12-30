@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -66,6 +67,10 @@ func ResolveRepoRoot(startDir string) string {
 // FindToolBinary locates an executable in PATH, skipping broken Antigravity rtk wrappers,
 // and falls back to $HOME/.local/go/bin/<name>.
 func FindToolBinary(name string) string {
+	candidates := []string{name}
+	if runtime.GOOS == "windows" && filepath.Ext(name) == "" {
+		candidates = append(candidates, name+".exe")
+	}
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		if dir == "" {
 			continue
@@ -74,15 +79,19 @@ func FindToolBinary(name string) string {
 		if strings.Contains(normDir, ".gemini/antigravity-cli/bin") {
 			continue
 		}
-		candidate := filepath.Join(dir, name)
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-			return candidate
+		for _, candName := range candidates {
+			candidate := filepath.Join(dir, candName)
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() && (runtime.GOOS == "windows" || info.Mode()&0o111 != 0) {
+				return candidate
+			}
 		}
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		candidate := filepath.Join(home, ".local", "go", "bin", name)
-		if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-			return candidate
+		for _, candName := range candidates {
+			candidate := filepath.Join(home, ".local", "go", "bin", candName)
+			if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() && (runtime.GOOS == "windows" || info.Mode()&0o111 != 0) {
+				return candidate
+			}
 		}
 	}
 	return ""

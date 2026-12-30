@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="orchestrAR live governance, telemetry, and guardrail efficacy dashboard.">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Cpath d='M16 5l9 11-9 11-9-11z' fill='%2338bdf8'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B1320'/%3E%3Cpath d='M16 5l9 11-9 11-9-11z' fill='%2374ACDF'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%23F6B40E'/%3E%3C/svg%3E">
   <title>orchestrAR — Live Governance &amp; Efficacy Dashboard</title>
   <link rel="stylesheet" href="/assets/styles.css">
 </head>
@@ -37,6 +37,7 @@
   </header>
 
   <section class="filters" aria-label="Multi-axis filters">
+    <label>Provider <select id="f-provider"><option value="">All providers</option></select></label>
     <label>Repo <select id="f-repo"><option value="">All repos</option></select></label>
     <label>Folder <select id="f-folder"><option value="">All folders</option></select></label>
     <label>Session <select id="f-session"><option value="">All sessions</option></select></label>
@@ -122,6 +123,10 @@
     <section id="view-explorer" class="view" role="tabpanel" aria-labelledby="tab-explorer" hidden>
       <h2 id="heading-explorer" tabindex="-1" class="view-heading">Categorized Explorer — Repo · Folder · Session</h2>
       <div class="explorer-grid">
+        <article class="panel">
+          <div class="panel-head"><h3>By Provider</h3><span class="muted">Click to filter</span></div>
+          <div class="table-wrap"><table id="bucket-provider"><thead><tr><th>Provider</th><th class="num">Total</th><th class="num">Deny</th><th class="num">Ask</th><th class="num">Warn</th></tr></thead><tbody></tbody></table></div>
+        </article>
         <article class="panel">
           <div class="panel-head"><h3>By Repository</h3><span class="muted">Click to filter</span></div>
           <div class="table-wrap"><table id="bucket-repo"><thead><tr><th>Repo</th><th class="num">Total</th><th class="num">Deny</th><th class="num">Ask</th><th class="num">Warn</th></tr></thead><tbody></tbody></table></div>

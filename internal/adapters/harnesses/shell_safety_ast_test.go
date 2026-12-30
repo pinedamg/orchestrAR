@@ -74,3 +74,27 @@ func TestShellSafetyASTComprehensive(t *testing.T) {
 		})
 	}
 }
+
+func TestShellSafetyPythonHTTPServerDaemon(t *testing.T) {
+	h := NewShellSafetyHarness(domain.SafetyConfig{
+		BlockForegroundDevServers: true,
+	})
+	fg := h.Evaluate(context.Background(), domain.Event{
+		Kind:     domain.EventPreCommand,
+		Mode:     domain.ModeHook,
+		Command:  "python3 -m http.server -d site 8080",
+		IsDaemon: false,
+	})
+	if fg.Kind != domain.DecisionDeny {
+		t.Fatalf("expected foreground python3 http.server denied, got %s (%s)", fg.Kind, fg.Reason)
+	}
+	bg := h.Evaluate(context.Background(), domain.Event{
+		Kind:     domain.EventPreCommand,
+		Mode:     domain.ModeHook,
+		Command:  "python3 -m http.server -d site 8080",
+		IsDaemon: true,
+	})
+	if bg.Kind != domain.DecisionAllow {
+		t.Fatalf("expected daemon python3 http.server allowed, got %s (%s)", bg.Kind, bg.Reason)
+	}
+}

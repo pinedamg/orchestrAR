@@ -52,6 +52,7 @@ func (a *Adapter) PreWrite(ctx context.Context, vf domain.VirtualFile, mode doma
 	if a.cfg.GoFmt {
 		results = append(results, a.runGoFmt(ctx, vf, mode))
 	}
+	results = append(results, runGoASTRules(vf))
 	if a.cfg.AstGrep {
 		results = append(results, common.RunAstGrepVirtual(ctx, AdapterName, ruleAstGrep, vf, mode, a.cfg.RequiredTools))
 	}

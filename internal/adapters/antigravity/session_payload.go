@@ -3,9 +3,8 @@ package antigravity
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 
-	"github.com/pinedamg/orchestrAR/internal/adapters/config"
+	"github.com/pinedamg/orchestrAR/internal/adapters/hookio"
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
 )
 
@@ -20,6 +19,16 @@ type SessionStartPayload struct {
 	CWD                   string   `json:"cwd"`
 }
 
+func resolveCWD(cwd string, workspacePaths []string) string {
+	if cwd != "" {
+		return cwd
+	}
+	if len(workspacePaths) > 0 {
+		return workspacePaths[0]
+	}
+	return ""
+}
+
 // ParseSessionStart decodes raw stdin JSON into a normalized session_start Event.
 func ParseSessionStart(raw []byte) (domain.Event, error) {
 	var p SessionStartPayload
@@ -28,29 +37,13 @@ func ParseSessionStart(raw []byte) (domain.Event, error) {
 			return domain.Event{}, fmt.Errorf("decode session-start payload: %w", err)
 		}
 	}
-	cwd := p.CWD
-	if cwd == "" && len(p.WorkspacePaths) > 0 {
-		cwd = p.WorkspacePaths[0]
+	meta := hookio.EventMeta{
+		CWD:            resolveCWD(p.CWD, p.WorkspacePaths),
+		ConversationID: p.ConversationID,
+		Provider:       "antigravity",
+		TranscriptPath: p.TranscriptPath,
+		ArtifactDir:    p.ArtifactDirectoryPath,
+		ModelName:      p.ModelName,
 	}
-	return domain.Event{
-		ProtocolVersion: domain.ProtocolVersion,
-		Kind:            domain.EventSessionStart,
-		Mode:            domain.ModeHook,
-		RepoRoot:        config.ResolveRepoRoot(cwd),
-		CWD:             cwd,
-		ConversationID:  p.ConversationID,
-		TranscriptPath:  p.TranscriptPath,
-		ArtifactDir:     p.ArtifactDirectoryPath,
-		ModelName:       p.ModelName,
-	}, nil
-}
-
-func detectEnvBypass() string {
-	if os.Getenv("SKIP_TDD_RED_LOCK") == "1" {
-		return "SKIP_TDD_RED_LOCK"
-	}
-	if os.Getenv("ORCHESTRAR_SKIP_SPEC") == "1" {
-		return "ORCHESTRAR_SKIP_SPEC"
-	}
-	return ""
+	return hookio.NewSessionStartEvent(meta), nil
 }

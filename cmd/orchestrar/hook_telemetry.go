@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pinedamg/orchestrAR/internal/adapters/antigravity"
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
+	"github.com/pinedamg/orchestrAR/internal/adapters/hookio"
 	"github.com/pinedamg/orchestrAR/internal/adapters/inspect"
 	"github.com/pinedamg/orchestrAR/internal/adapters/state"
 	"github.com/pinedamg/orchestrAR/internal/adapters/stopgate"
@@ -18,33 +18,18 @@ import (
 	"github.com/pinedamg/orchestrAR/internal/core/ports"
 )
 
-type sessionStartResponse struct {
-	InjectSteps []injectedStep `json:"injectSteps,omitempty"`
-}
-
-type injectedStep struct {
-	SystemMessage injectedSystemMessage `json:"systemMessage"`
-}
-
-type injectedSystemMessage struct {
-	SystemMessage string            `json:"systemMessage"`
-	Metadata      map[string]string `json:"metadata,omitempty"`
-}
-
-func runSessionStartHook(args []string, dataDir string, stdin io.Reader, stderr, stdout io.Writer) int {
+func runSessionStartHook(args []string, dataDir string, adapter hookio.HostAdapter, stdin io.Reader, stdout, stderr io.Writer, emit func(hookio.HookOutput) int) int {
 	forceBanner := hasFlag(args, "--banner")
-	emitted := false
 	defer func() {
-		if !emitted {
-			_, _ = io.WriteString(stdout, "{}\n")
-		}
+		_ = emit(adapter.RenderSessionBanner(""))
 	}()
 	raw, err := io.ReadAll(stdin)
 	if err != nil {
 		return 0
 	}
-	ev, err := antigravity.ParseSessionStart(raw)
+	ev, err := adapter.ParseSessionStart(raw)
 	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "[orchestrAR] session-start payload notice: %v\n", err)
 		return 0
 	}
 	cfg, err := loadHookConfig(ev.CWD, stderr)
@@ -59,6 +44,8 @@ func runSessionStartHook(args []string, dataDir string, stdin io.Reader, stderr,
 			Repo:           ev.RepoRoot,
 			Folder:         ".",
 			ConversationID: ev.ConversationID,
+			SessionTitle:   ev.SessionTitle,
+			Provider:       ev.Provider,
 			Model:          ev.ModelName,
 			Rule:           "session_start",
 			Decision:       domain.DecisionAllow,
@@ -67,17 +54,7 @@ func runSessionStartHook(args []string, dataDir string, stdin io.Reader, stderr,
 	}
 	if cfg.UI.SessionBanner || forceBanner {
 		md := formatSessionBanner(cfg, dataDir, ev.RepoRoot)
-		writeJSON(stdout, sessionStartResponse{
-			InjectSteps: []injectedStep{
-				{
-					SystemMessage: injectedSystemMessage{
-						SystemMessage: "",
-						Metadata:      map[string]string{"user_markdown": md},
-					},
-				},
-			},
-		})
-		emitted = true
+		return emit(adapter.RenderSessionBanner(md))
 	}
 	return 0
 }
@@ -118,12 +95,12 @@ func hasFlag(args []string, flag string) bool {
 	return false
 }
 
-func recordStopTelemetry(cfg domain.Config, dataDir, repoRoot string, payload antigravity.StopPayload, level stopgate.CheckLevel, changed []string, resp antigravity.StopResponse, elapsed time.Duration) {
+func recordStopTelemetry(cfg domain.Config, dataDir, repoRoot string, req hookio.StopRequest, level stopgate.CheckLevel, attempt int, changed []string, result hookio.StopResult, elapsed time.Duration) {
 	if !cfg.Telemetry.Enabled {
 		return
 	}
 	dec := domain.DecisionAllow
-	if resp.Decision == "continue" {
+	if result.Decision == "continue" {
 		dec = domain.DecisionDeny
 	}
 	latMS := float64(elapsed.Microseconds()) / 1000.0
@@ -133,15 +110,17 @@ func recordStopTelemetry(cfg domain.Config, dataDir, repoRoot string, payload an
 		HookKind:       string(domain.EventStop),
 		Repo:           repoRoot,
 		Folder:         ".",
-		ConversationID: payload.ConversationID,
-		Model:          payload.ModelName,
-		Target:         payload.TerminationReason,
+		ConversationID: req.ConversationID,
+		Provider:       req.Provider,
+		Model:          req.ModelName,
+		Target:         req.TerminationReason,
 		LinesDelta:     len(changed),
 		Rule:           stopgate.RuleStopGate,
 		Decision:       dec,
-		Reason:         resp.Reason,
+		Reason:         result.Reason,
 		LatencyMS:      latMS,
 		StopLevel:      string(level),
+		StopAttempt:    attempt,
 		Evaluated:      []ports.HarnessEval{{Name: stopgate.RuleStopGate, Decision: dec, LatencyUS: elapsed.Microseconds()}},
 	})
 }

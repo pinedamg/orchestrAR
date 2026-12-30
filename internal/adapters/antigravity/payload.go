@@ -5,16 +5,17 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/pinedamg/orchestrAR/internal/adapters/config"
+	"github.com/pinedamg/orchestrAR/internal/adapters/hookio"
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
 )
 
 const (
-	ToolWriteFile          = "write_file"
-	ToolWriteToFile        = "write_to_file"
-	ToolEditFile           = "edit_file"
-	ToolReplaceFileContent = "replace_file_content"
-	ToolRunCommand         = "run_command"
+	ToolWriteFile               = "write_file"
+	ToolWriteToFile             = "write_to_file"
+	ToolEditFile                = "edit_file"
+	ToolReplaceFileContent      = "replace_file_content"
+	ToolMultiReplaceFileContent = "multi_replace_file_content"
+	ToolRunCommand              = "run_command"
 )
 
 // ToolCall represents the nested toolCall object inside Antigravity's hook payloads.
@@ -93,6 +94,7 @@ func ParseStop(raw []byte) (StopPayload, error) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return p, fmt.Errorf("decode stop payload: %w", err)
 	}
+	p.CWD = resolveCWD(p.CWD, p.WorkspacePaths)
 	return p, nil
 }
 
@@ -106,41 +108,29 @@ func ParsePreToolUse(raw []byte) (domain.Event, bool, error) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return domain.Event{}, false, fmt.Errorf("decode hook payload: %w", err)
 	}
-
-	ev := domain.Event{
-		ProtocolVersion: domain.ProtocolVersion,
-		Mode:            domain.ModeHook,
-		RepoRoot:        config.ResolveRepoRoot(p.CWD),
-		CWD:             p.CWD,
-		ConversationID:  p.ConversationID,
-		TranscriptPath:  p.TranscriptPath,
-		ArtifactDir:     p.ArtifactDirectoryPath,
-		StepIdx:         p.StepIdx,
-		ToolCallID:      p.ToolCall.ID,
-		ModelName:       p.ModelName,
-		ToolName:        p.ToolCall.Name,
-		BypassKind:      detectEnvBypass(),
+	cwd := resolveCWD(p.CWD, p.WorkspacePaths)
+	meta := hookio.EventMeta{
+		CWD: cwd, ConversationID: p.ConversationID, Provider: "antigravity",
+		TranscriptPath: p.TranscriptPath, ArtifactDir: p.ArtifactDirectoryPath,
+		StepIdx: p.StepIdx, ToolCallID: p.ToolCall.ID, ModelName: p.ModelName, ToolName: p.ToolCall.Name,
 	}
 
 	switch p.ToolCall.Name {
-	case ToolWriteFile, ToolWriteToFile, ToolEditFile, ToolReplaceFileContent:
-		ev.Kind = domain.EventPreWrite
-		vf := BuildVirtualFile(p.ToolCall.Name, p.ToolCall.Args, p.CWD)
+	case ToolWriteFile, ToolWriteToFile, ToolEditFile, ToolReplaceFileContent, ToolMultiReplaceFileContent:
+		vf := BuildVirtualFile(p.ToolCall.Name, p.ToolCall.Args, cwd)
 		if vf.Path == "" {
-			return ev, false, nil
+			return domain.Event{}, false, nil
 		}
-		ev.VirtualFile = &vf
-		return ev, true, nil
+		return hookio.NewPreWriteEvent(meta, vf), true, nil
 	case ToolRunCommand:
-		ev.Kind = domain.EventPreCommand
-		ev.Command = firstString(p.ToolCall.Args, "CommandLine", "commandLine", "command")
-		ev.IsDaemon = firstBool(p.ToolCall.Args, "IsDaemon", "isDaemon")
-		if ev.Command == "" {
-			return ev, false, nil
+		cmd := hookio.FirstString(p.ToolCall.Args, "CommandLine", "commandLine", "command")
+		if cmd == "" {
+			return domain.Event{}, false, nil
 		}
-		return ev, true, nil
+		isDaemon := hookio.FirstBool(p.ToolCall.Args, "IsDaemon", "isDaemon")
+		return hookio.NewPreCommandEvent(meta, cmd, isDaemon), true, nil
 	default:
-		return ev, false, nil
+		return domain.Event{}, false, nil
 	}
 }
 
@@ -157,27 +147,18 @@ func ParsePostToolUse(raw []byte) (domain.Event, bool, error) {
 	if p.ToolCall.Name != ToolRunCommand {
 		return domain.Event{}, false, nil
 	}
-	cmd := firstString(p.ToolCall.Args, "CommandLine", "commandLine", "command")
+	cmd := hookio.FirstString(p.ToolCall.Args, "CommandLine", "commandLine", "command")
 	if cmd == "" {
 		return domain.Event{}, false, nil
 	}
-	return domain.Event{
-		ProtocolVersion: domain.ProtocolVersion,
-		Kind:            domain.EventPostCommand,
-		Mode:            domain.ModeHook,
-		RepoRoot:        config.ResolveRepoRoot(p.CWD),
-		CWD:             p.CWD,
-		ConversationID:  p.ConversationID,
-		TranscriptPath:  p.TranscriptPath,
-		ArtifactDir:     p.ArtifactDirectoryPath,
-		StepIdx:         p.StepIdx,
-		ToolCallID:      p.ToolCall.ID,
-		ModelName:       p.ModelName,
-		ToolName:        p.ToolCall.Name,
-		Command:         cmd,
-		IsDaemon:        firstBool(p.ToolCall.Args, "IsDaemon", "isDaemon"),
-		ToolError:       p.Error,
-	}, true, nil
+	cwd := resolveCWD(p.CWD, p.WorkspacePaths)
+	meta := hookio.EventMeta{
+		CWD: cwd, ConversationID: p.ConversationID, Provider: "antigravity",
+		TranscriptPath: p.TranscriptPath, ArtifactDir: p.ArtifactDirectoryPath,
+		StepIdx: p.StepIdx, ToolCallID: p.ToolCall.ID, ModelName: p.ModelName, ToolName: p.ToolCall.Name,
+	}
+	isDaemon := hookio.FirstBool(p.ToolCall.Args, "IsDaemon", "isDaemon")
+	return hookio.NewPostCommandEvent(meta, cmd, isDaemon, p.Error), true, nil
 }
 
 // RenderHookResponse converts a domain.Decision into Antigravity's strict PreToolUse stdout JSON.

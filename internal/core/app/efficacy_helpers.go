@@ -27,6 +27,31 @@ func matchesRepo(repo, filter string) bool {
 	return base == filter || strings.Contains(norm, filter)
 }
 
+func normalizeProviderAlias(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "agy":
+		return "antigravity"
+	case "claudecode", "cld":
+		return "claude"
+	case "cdx":
+		return "codex"
+	case "ap":
+		return "agentplugins"
+	default:
+		return strings.ToLower(strings.TrimSpace(raw))
+	}
+}
+
+func matchesSession(e ports.TelemetryEntry, filter string) bool {
+	if strings.HasPrefix(strings.ToLower(e.ConversationID), filter) {
+		return true
+	}
+	if e.SessionTitle != "" && strings.Contains(strings.ToLower(e.SessionTitle), filter) {
+		return true
+	}
+	return false
+}
+
 func matchesFolder(folder, filter string) bool {
 	norm := strings.Trim(strings.ToLower(filepath.ToSlash(folder)), "/")
 	if norm == "" {
@@ -72,11 +97,26 @@ func primaryRule(raw string) string {
 }
 
 func classifyRiskTier(rawRule string, rep *EfficacyReport) {
-	r := primaryRule(rawRule)
-	switch {
-	case r == "shell_safety" || r == "anti_cheat_guard":
+	rules := splitRules(rawRule)
+	if len(rules) == 0 {
+		rep.P2HygieneHits++
+		return
+	}
+	best := 2
+	for _, r := range rules {
+		switch r {
+		case "shell_safety", "anti_cheat_guard":
+			best = 0
+		case "arch_layers", "tdd_red_lock", "stop_gate", "bdd_spec_gate", "semantic_breaker":
+			if best > 1 {
+				best = 1
+			}
+		}
+	}
+	switch best {
+	case 0:
 		rep.P0SecuritySaves++
-	case r == "arch_layers" || r == "tdd_red_lock" || r == "stop_gate" || r == "bdd_spec_gate" || r == "semantic_breaker":
+	case 1:
 		rep.P1CorrectnessSaves++
 	default:
 		rep.P2HygieneHits++
@@ -232,14 +272,16 @@ func sortBuckets(m map[string]*BucketStat) []BucketStat {
 	return out
 }
 
-func repoLabel(repo string) string {
+// RepoLabel returns the basename of a repository path, or "unknown" when empty.
+func RepoLabel(repo string) string {
 	if strings.TrimSpace(repo) == "" {
 		return "unknown"
 	}
 	return filepath.Base(filepath.ToSlash(repo))
 }
 
-func percentileFloat(sorted []float64, pct float64) float64 {
+// PercentileFloat returns the nearest-rank percentile from a sorted slice.
+func PercentileFloat(sorted []float64, pct float64) float64 {
 	if len(sorted) == 0 {
 		return 0
 	}

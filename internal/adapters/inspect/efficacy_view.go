@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
+	"github.com/pinedamg/orchestrAR/internal/adapters/sessions"
 	"github.com/pinedamg/orchestrAR/internal/adapters/telemetry"
 	"github.com/pinedamg/orchestrAR/internal/core/app"
 	"github.com/pinedamg/orchestrAR/internal/core/ports"
@@ -22,6 +23,7 @@ func Events(dataDir string, filter app.EventFilter, asJSON bool, out io.Writer) 
 		_, _ = fmt.Fprintf(out, "events error: %v\n", err)
 		return 1
 	}
+	entries = sessions.DefaultResolver().EnrichNormalized(entries)
 	filtered := app.FilterEntries(entries, filter)
 	if asJSON {
 		if filtered == nil {
@@ -45,10 +47,11 @@ func Events(dataDir string, filter app.EventFilter, asJSON bool, out io.Writer) 
 		if folder == "" {
 			folder = "."
 		}
-		ses := shortSession(e.ConversationID)
+		prov := providerTag(e.Provider)
+		ses := sessions.DisplayName(e.ConversationID, e.SessionTitle)
 		dec := strings.ToUpper(string(e.Decision))
-		_, _ = fmt.Fprintf(out, "  %s [%s · %s · %s] %-9s (%.2fms) %s\n",
-			ts, repo, folder, ses, dec, e.LatencyMS, e.Summary)
+		_, _ = fmt.Fprintf(out, "  %s [%s] [%s · %s · %s] %-9s (%.2fms) %s\n",
+			ts, prov, repo, folder, ses, dec, e.LatencyMS, e.Summary)
 	}
 	return 0
 }
@@ -60,10 +63,10 @@ func Efficacy(cwd, dataDir string, filter app.EventFilter, asJSON bool, out io.W
 		_, _ = fmt.Fprintf(out, "efficacy error: %v\n", err)
 		return 1
 	}
+	entries = sessions.DefaultResolver().EnrichNormalized(entries)
 	filtered := app.FilterEntries(entries, filter)
-	repoRoot := config.ResolveRepoRoot(cwd)
-	cfg, _, _ := config.Load(repoRoot)
-	rep := app.ComputeEfficacy(filtered, enabledHarnessNames(cfg))
+	cfg, _, _ := config.Load(cwd)
+	rep := app.ComputeEfficacy(filtered, EnabledHarnessNames(cfg))
 
 	if asJSON {
 		enc := json.NewEncoder(out)
@@ -91,6 +94,7 @@ func Efficacy(cwd, dataDir string, filter app.EventFilter, asJSON bool, out io.W
 			h.Name, h.Status, h.Evaluated, h.Hits, h.HitRatePct, h.P50US)
 	}
 
+	printBuckets(out, "By Provider", rep.ByProvider)
 	printBuckets(out, "By Repo", rep.ByRepo)
 	printBuckets(out, "By Folder", rep.ByFolder)
 	printBuckets(out, "By Session", rep.BySession)
@@ -109,10 +113,14 @@ func printBuckets(out io.Writer, title string, buckets []app.BucketStat) {
 	for _, b := range buckets[:limit] {
 		key := b.Key
 		if title == "By Session" {
-			key = shortSession(key)
+			if b.Label != "" {
+				key = b.Label
+			} else {
+				key = shortSession(key)
+			}
 		}
 		_, _ = fmt.Fprintf(out, "  - %-28s total=%-5d deny=%-3d ask=%-3d warn=%-3d\n",
-			key, b.Total, b.Deny, b.ForceAsk, b.Warn)
+			truncateRunes(key, 28), b.Total, b.Deny, b.ForceAsk, b.Warn)
 	}
 }
 
@@ -128,6 +136,40 @@ func shortRepo(repo string) string {
 		return "-"
 	}
 	return filepath.Base(filepath.ToSlash(repo))
+}
+
+func providerTag(p string) string {
+	s := strings.ToLower(strings.TrimSpace(p))
+	switch s {
+	case "", "antigravity":
+		return "AGY"
+	case "claude":
+		return "CLD"
+	case "codex":
+		return "CDX"
+	case "agentplugins":
+		return "AP"
+	default:
+		r := []rune(s)
+		if len(r) > 3 {
+			r = r[:3]
+		}
+		return strings.ToUpper(string(r))
+	}
+}
+
+func truncateRunes(s string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	if max <= 1 {
+		return string(r[:max])
+	}
+	return string(r[:max-1]) + "…"
 }
 
 func shortSession(id string) string {

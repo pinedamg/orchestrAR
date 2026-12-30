@@ -7,6 +7,7 @@ import (
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
 	"github.com/pinedamg/orchestrAR/internal/adapters/state"
+	"github.com/pinedamg/orchestrAR/internal/core/app"
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
 	"github.com/pinedamg/orchestrAR/internal/core/ports"
 )
@@ -49,9 +50,10 @@ func buildSeries(entries []ports.TelemetryEntry) []TimeBucket {
 		allow, hits := 0, 0
 		for _, e := range slice {
 			lats = append(lats, e.LatencyMS)
-			if e.Decision == domain.DecisionAllow {
+			switch e.Decision {
+			case domain.DecisionAllow:
 				allow++
-			} else {
+			case domain.DecisionDeny, domain.DecisionForceAsk, domain.DecisionWarn:
 				hits++
 			}
 		}
@@ -64,8 +66,8 @@ func buildSeries(entries []ports.TelemetryEntry) []TimeBucket {
 			Label:         label,
 			Allow:         allow,
 			Interventions: hits,
-			P50MS:         lats[len(lats)/2],
-			P95MS:         lats[int(math.Ceil(0.95*float64(len(lats))))-1],
+			P50MS:         app.PercentileFloat(lats, 50),
+			P95MS:         app.PercentileFloat(lats, 95),
 		})
 	}
 	return out

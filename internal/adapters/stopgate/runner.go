@@ -11,6 +11,7 @@ import (
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/antigravity"
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
+	"github.com/pinedamg/orchestrAR/internal/adapters/hookio"
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
 	"github.com/pinedamg/orchestrAR/internal/core/ports"
 )
@@ -31,42 +32,63 @@ func EvaluateStop(
 	diffText string,
 	verifyFn Verifier,
 ) antigravity.StopResponse {
-	if !cfg.Enabled || verifyFn == nil {
-		return antigravity.StopResponse{}
+	req := hookio.StopRequest{
+		ConversationID:     payload.ConversationID,
+		CWD:                payload.CWD,
+		ModelName:          payload.ModelName,
+		TerminationReason:  payload.TerminationReason,
+		ContinuationActive: payload.ContinuationActive,
 	}
-	// Only enforce Stop verification on normal turn completion.
-	if payload.TerminationReason != "" && payload.TerminationReason != "NO_TOOL_CALL" {
-		return antigravity.StopResponse{}
+	res, _, _ := EvaluateStopRequest(ctx, cfg, store, repoRoot, req, changedFiles, diffText, verifyFn)
+	return antigravity.StopResponse{Decision: res.Decision, Reason: res.Reason}
+}
+
+// EvaluateStopRequest enforces the adaptive Stop lifecycle gate for any host StopRequest
+// and returns the outcome, classified CheckLevel, and attempt number (1-based on continue).
+func EvaluateStopRequest(
+	ctx context.Context,
+	cfg domain.StopConfig,
+	store ports.StateStore,
+	repoRoot string,
+	req hookio.StopRequest,
+	changedFiles []string,
+	diffText string,
+	verifyFn Verifier,
+) (hookio.StopResult, CheckLevel, int) {
+	if !cfg.Enabled || verifyFn == nil {
+		return hookio.StopResult{}, LevelNone, 0
+	}
+	if !isNormalTermination(req.TerminationReason) {
+		return hookio.StopResult{}, LevelNone, 0
 	}
 
 	level := ClassifyChanges(cfg, changedFiles, diffText)
 	if level == LevelNone {
-		resetRetries(store, repoRoot, payload.ConversationID)
-		return antigravity.StopResponse{}
+		resetRetries(store, repoRoot, req.ConversationID)
+		return hookio.StopResult{}, level, 0
 	}
 
 	err := verifyFn(ctx, level, changedFiles)
 	if err == nil {
-		resetRetries(store, repoRoot, payload.ConversationID)
-		return antigravity.StopResponse{}
+		resetRetries(store, repoRoot, req.ConversationID)
+		return hookio.StopResult{}, level, 0
 	}
 
 	maxRetries := cfg.MaxRetries
 	if maxRetries < 0 {
 		maxRetries = 0
 	}
-	st, loadErr := loadState(store, repoRoot, payload.ConversationID)
+	st, loadErr := loadState(store, repoRoot, req.ConversationID)
 	if loadErr != nil {
-		return antigravity.StopResponse{}
+		return hookio.StopResult{}, level, 0
 	}
 	attempts := st.StopRetries
 	if attempts >= maxRetries {
-		// Hand control back to user and reset counter to prevent infinite loops.
 		st.StopRetries = 0
 		if store != nil {
 			_ = store.Save(st)
 		}
-		return antigravity.StopResponse{}
+		return hookio.StopResult{}, level, attempts
 	}
 
 	st.StopRetries = attempts + 1
@@ -78,7 +100,16 @@ func EvaluateStop(
 		fmt.Sprintf("%s verification failed before stop (attempt %d/%d): %s", level, st.StopRetries, maxRetries, strings.TrimSpace(err.Error())),
 		"fix the reported build/test/check failures and verify before concluding",
 	)
-	return antigravity.StopResponse{Decision: "continue", Reason: reason}
+	return hookio.StopResult{Decision: "continue", Reason: reason}, level, st.StopRetries
+}
+
+func isNormalTermination(reason string) bool {
+	switch reason {
+	case "", "NO_TOOL_CALL", "end_turn", "completed", "stop":
+		return true
+	default:
+		return false
+	}
 }
 
 // DefaultVerify runs targeted build/test checks for LevelLight and adds checkFn for LevelMedium.
@@ -133,6 +164,9 @@ func touchedGoModules(repoRoot string, changedFiles []string) ([]string, map[str
 		}
 		absFile = filepath.Clean(absFile)
 		fileDir := filepath.Dir(absFile)
+		if info, statErr := os.Stat(fileDir); statErr != nil || !info.IsDir() || !dirHasGoFiles(fileDir) {
+			continue
+		}
 
 		modDir := findGoModRoot(fileDir, absRoot)
 		if modDir == "" {
@@ -157,6 +191,19 @@ func touchedGoModules(repoRoot string, changedFiles []string) ([]string, map[str
 		}
 	}
 	return modOrder, byMod
+}
+
+func dirHasGoFiles(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.ToLower(filepath.Ext(e.Name())) == ".go" {
+			return true
+		}
+	}
+	return false
 }
 
 func findGoModRoot(startDir, stopRoot string) string {

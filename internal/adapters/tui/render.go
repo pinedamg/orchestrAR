@@ -5,6 +5,9 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+
+	"github.com/pinedamg/orchestrAR/internal/adapters/sessions"
+	"github.com/pinedamg/orchestrAR/internal/core/app"
 )
 
 func (m Model) renderScreen() string {
@@ -23,7 +26,7 @@ func (m Model) renderScreen() string {
 	}
 	footer := m.renderFooter()
 
-	fixedLines := strings.Count(header, "\n") + strings.Count(liveness, "\n") + strings.Count(footer, "\n") + drawerLines + 5
+	fixedLines := strings.Count(header, "\n") + strings.Count(liveness, "\n") + strings.Count(footer, "\n") + drawerLines + 6
 	streamRows := m.height - fixedLines
 	if streamRows < 4 {
 		streamRows = 4
@@ -40,10 +43,15 @@ func (m Model) renderScreen() string {
 
 func (m Model) renderHeader(innerW int) string {
 	repoPill := m.pill("repo", m.filter.Repo, "all")
+	provPill := m.pill("provider", m.filter.Provider, "all")
 	folderPill := m.pill("folder", m.filter.Folder, "all")
 	sesLabel := m.filter.Session
 	if sesLabel != "" {
-		sesLabel = shortSession(sesLabel)
+		if resolved := m.snap.SessionNames[sesLabel]; resolved != "" {
+			sesLabel = resolved
+		} else if !strings.ContainsAny(sesLabel, " \t") && len([]rune(sesLabel)) >= 12 {
+			sesLabel = sessions.DisplayName(sesLabel, "")
+		}
 	}
 	sesPill := m.pill("session", sesLabel, "all")
 	decPill := m.pill("decision", m.filter.Decision, "all")
@@ -53,9 +61,12 @@ func (m Model) renderHeader(innerW int) string {
 	}
 	searchPill := m.pill("search", searchVal, "/")
 
-	topLine := fmt.Sprintf("%s  %s  %s  %s  %s  %s",
+	topLine := fmt.Sprintf("%s  %s  %s  %s  %s  %s  %s",
 		m.st.title.Render("orchestrAR watch"),
-		repoPill, folderPill, sesPill, decPill, searchPill)
+		repoPill, provPill, folderPill, sesPill, decPill, searchPill)
+	if m.filter.Rule != "" {
+		topLine += "  " + m.pill("rule", m.filter.Rule, "all")
+	}
 
 	interventions := m.efficacy.DenyCount + m.efficacy.ForceAskCount + m.efficacy.WarnCount
 	lease := "locked"
@@ -115,23 +126,27 @@ func (m Model) renderStream(innerW, rows int) string {
 		}
 	}
 
-	summaryW := innerW - 50
+	summaryW := innerW - 56
 	if summaryW < 28 {
 		summaryW = 28
 	}
+	locStyle := lipgloss.NewStyle().Width(26).MaxWidth(26)
 	for i := start; i < end; i++ {
 		e := m.filtered[i]
 		ts := e.TS
 		if len(ts) >= 19 {
 			ts = ts[11:19]
 		}
-		loc := truncate(fmt.Sprintf("%s·%s·%s", shortRepo(e.Repo), e.Folder, shortSession(e.ConversationID)), 24)
-		line := fmt.Sprintf("%s %s [%-24s] %s",
-			ts, m.st.decisionBadge(e.Decision), loc, truncate(compactStreamSummary(e.Summary, e.Target), summaryW))
+		sesName := sessions.DisplayName(e.ConversationID, e.SessionTitle)
+		loc := truncate(fmt.Sprintf("%s·%s", app.RepoLabel(e.Repo), sesName), 26)
+		locCell := locStyle.Render(loc)
+		sum := truncate(compactStreamSummary(e.Summary, e.Target), summaryW)
+		var line string
 		if i == m.cursor {
-			line = m.st.selected.Render("> " + line)
+			plain := fmt.Sprintf("> %s %s %s [%s] %s", ts, decisionText(e.Decision), providerText(e.Provider), locCell, sum)
+			line = m.st.selected.Render(plain)
 		} else {
-			line = "  " + line
+			line = fmt.Sprintf("  %s %s %s [%s] %s", ts, m.st.decisionBadge(e.Decision), m.st.providerBadge(e.Provider), locCell, sum)
 		}
 		b.WriteString("\n" + line)
 	}
@@ -142,8 +157,14 @@ func (m Model) renderDetailDrawer(innerW int) string {
 	e := m.filtered[m.cursor]
 	var b strings.Builder
 	b.WriteString(m.st.title.Render("Event Inspector"))
-	fmt.Fprintf(&b, "\n  Repo/Folder: %s  /  %s   Session: %s   Step: %d   ToolCall: %s",
-		shortRepo(e.Repo), e.Folder, nonEmpty(e.ConversationID, "-"), e.StepIdx, nonEmpty(e.ToolCallID, "-"))
+	displayName := sessions.DisplayName(e.ConversationID, e.SessionTitle)
+	sesInfo := displayName
+	if e.ConversationID != "" && displayName != e.ConversationID {
+		sesInfo = fmt.Sprintf("%s (%s)", displayName, e.ConversationID)
+	}
+	fmt.Fprintf(&b, "\n  Repo/Folder: %s  /  %s   Provider: %s   Step: %d   ToolCall: %s",
+		app.RepoLabel(e.Repo), e.Folder, nonEmpty(e.Provider, "-"), e.StepIdx, nonEmpty(e.ToolCallID, "-"))
+	fmt.Fprintf(&b, "\n  Session:     %s", nonEmpty(sesInfo, "-"))
 	fmt.Fprintf(&b, "\n  Target:      %s", truncate(nonEmpty(e.Target, "-"), innerW-16))
 	fmt.Fprintf(&b, "\n  Summary:     %s", truncate(e.Summary, innerW-16))
 	if e.Reason != "" {
@@ -160,7 +181,7 @@ func (m Model) renderDetailDrawer(innerW int) string {
 }
 
 func (m Model) renderFooter() string {
-	return m.st.footerBar.Render("  [r] repo  [f] folder  [s] session  [d] decision  [/] search  [j/k] move  [enter] details  [c] clear  [q] quit")
+	return m.st.footerBar.Render("  [r] repo  [p] provider  [f] folder  [s] session  [d] decision  [/] search  [j/k] move  [enter] details  [c] clear  [q] quit")
 }
 
 func (m Model) pill(label, val, fallback string) string {

@@ -88,7 +88,7 @@ func classifyTranscriptLine(rec transcriptLine) (transcriptOutcome, string) {
 		if code == 0 {
 			return outcomePassed, ""
 		}
-		if code == 126 || code == 127 || isShellInfraError(rec.Content) || isShellInfraError(rec.Error) {
+		if code == 126 || code == 127 {
 			return outcomeInfraError, ""
 		}
 		return outcomeFailed, fmt.Sprintf("exit status %d", code)
@@ -104,4 +104,21 @@ func classifyTranscriptLine(rec transcriptLine) (transcriptOutcome, string) {
 		return outcomeFailed, msg
 	}
 	return outcomePassed, ""
+}
+
+var shellInfraErrorMarkers = []string{
+	"exit status 127",
+	"exit status 126",
+	"command not found",
+	"executable file not found",
+}
+
+func isShellInfraError(toolErr string) bool {
+	low := strings.ToLower(toolErr)
+	for _, marker := range shellInfraErrorMarkers {
+		if strings.Contains(low, marker) {
+			return true
+		}
+	}
+	return false
 }

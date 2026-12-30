@@ -115,19 +115,24 @@ func serveSSE(w http.ResponseWriter, r *http.Request, opts Options) {
 		return nil
 	}
 
-	if err := sendSnapshot(); err != nil {
-		return
-	}
-
 	dataDir := config.ResolvePluginDataDir(opts.DataDir)
 	notifyCh, cleanup := watchDataDir(r.Context(), dataDir)
 	defer cleanup()
 
-	keepAlive := time.NewTicker(keepAliveInterval)
-	defer keepAlive.Stop()
-
 	var debounce *time.Timer
 	var debounceCh <-chan time.Time
+	defer func() {
+		if debounce != nil {
+			debounce.Stop()
+		}
+	}()
+
+	if err := sendSnapshot(); err != nil {
+		return
+	}
+
+	keepAlive := time.NewTicker(keepAliveInterval)
+	defer keepAlive.Stop()
 
 	for {
 		select {

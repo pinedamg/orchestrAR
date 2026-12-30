@@ -5,11 +5,10 @@ import "github.com/pinedamg/orchestrAR/internal/core/domain"
 const (
 	ConfigFileName         = "orchestrar.toml"
 	CurrentConfigVersion   = 2
-	DefaultMaxFileLines    = 400
+	DefaultMaxFileLines    = 300
 	DefaultMaxTSXLines     = 450
 	DefaultLegacyMaxDelta  = 30
 	DefaultTelemetryMaxMB  = 10
-	DefaultHarnessTimeout  = 2000
 	DefaultRedWindowSec    = 600
 	DefaultBreakerSim      = 0.80
 	DefaultBreakerMaxTurns = 3

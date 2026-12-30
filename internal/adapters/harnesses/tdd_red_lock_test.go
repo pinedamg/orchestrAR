@@ -122,6 +122,8 @@ func TestTDDRedLockMatchesBinaryPaths(t *testing.T) {
 		{"./node_modules/.bin/vitest run", true},
 		{"bin/rspec spec/models", true},
 		{"/usr/bin/git status", false},
+		{"go test ./... && false", false},
+		{"/usr/local/bin/rtk go test ./...", true},
 	}
 	for _, tc := range cases {
 		if got := h.matchesTestCommand(tc.cmd); got != tc.want {
@@ -236,6 +238,46 @@ func TestTDDRedLockTranscriptOutcome(t *testing.T) {
 		})
 		if got.Kind != domain.DecisionDeny {
 			t.Fatalf("expected infra error 127 NOT to unlock RED, got %s", got.Kind)
+		}
+	})
+
+	// Case E: StepIdx==0 GREEN clears active RED lock even when TranscriptPath is set (Claude/Codex).
+	t.Run("step zero GREEN clears RED lock", func(t *testing.T) {
+		repo, h, tp := setupRepo(t)
+		_ = h.Evaluate(context.Background(), domain.Event{
+			Kind: domain.EventPostCommand, Mode: domain.ModeHook, CWD: repo, ConversationID: "conv-e",
+			TranscriptPath: tp, Command: "go test ./...", ToolError: "exit status 1",
+		})
+		_ = h.Evaluate(context.Background(), domain.Event{
+			Kind: domain.EventPostCommand, Mode: domain.ModeHook, CWD: repo, ConversationID: "conv-e",
+			StepIdx: 0, TranscriptPath: tp, Command: "go test ./...", ToolError: "",
+		})
+		got := h.Evaluate(context.Background(), domain.Event{
+			Kind: domain.EventPreWrite, Mode: domain.ModeHook, CWD: repo, ConversationID: "conv-e",
+			TranscriptPath: tp, VirtualFile: &domain.VirtualFile{Path: "internal/app/service.go"},
+		})
+		if got.Kind != domain.DecisionDeny {
+			t.Fatalf("expected StepIdx==0 GREEN to clear RED lock, got %s", got.Kind)
+		}
+	})
+
+	// Case F: exit_code=1 with "no such file or directory" in content is real test failure, NOT infra error.
+	t.Run("exit_code 1 with no such file or directory unlocks RED", func(t *testing.T) {
+		repo, h, tp := setupRepo(t)
+		line := `{"step_index":50,"status":"DONE","exit_code":1,"content":"FAIL: open foo.txt: no such file or directory"}` + "\n"
+		if err := os.WriteFile(tp, []byte(line), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_ = h.Evaluate(context.Background(), domain.Event{
+			Kind: domain.EventPostCommand, Mode: domain.ModeHook, CWD: repo, ConversationID: "conv-f",
+			StepIdx: 50, TranscriptPath: tp, Command: "go test ./...", ToolError: "",
+		})
+		got := h.Evaluate(context.Background(), domain.Event{
+			Kind: domain.EventPreWrite, Mode: domain.ModeHook, CWD: repo, ConversationID: "conv-f",
+			TranscriptPath: tp, VirtualFile: &domain.VirtualFile{Path: "internal/app/service.go"},
+		})
+		if got.Kind != domain.DecisionAllow {
+			t.Fatalf("expected exit_code=1 with 'no such file or directory' to unlock RED, got %s", got.Kind)
 		}
 	})
 }

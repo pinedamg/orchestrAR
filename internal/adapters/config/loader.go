@@ -4,16 +4,30 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
 )
 
-// FindConfigPath walks up from startDir to the repo root (.git) looking for orchestrar.toml.
+// ResolveGlobalConfigPath returns ~/.config/orchestrar/orchestrar.toml (or $ORCHESTRAR_CONFIG).
+func ResolveGlobalConfigPath() string {
+	if env := strings.TrimSpace(os.Getenv("ORCHESTRAR_CONFIG")); env != "" {
+		return env
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".config", PluginName, ConfigFileName)
+}
+
+// FindConfigPath walks up from startDir to the repo root (.git) looking for orchestrar.toml,
+// falling back to the global user config (~/.config/orchestrar/orchestrar.toml) if present.
 func FindConfigPath(startDir string) string {
 	dir, err := filepath.Abs(startDir)
 	if err != nil {
-		return ""
+		return findGlobalConfigIfExists()
 	}
 	for {
 		candidate := filepath.Join(dir, ConfigFileName)
@@ -21,14 +35,25 @@ func FindConfigPath(startDir string) string {
 			return candidate
 		}
 		if _, gitErr := os.Stat(filepath.Join(dir, ".git")); gitErr == nil {
-			return ""
+			return findGlobalConfigIfExists()
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return ""
+			return findGlobalConfigIfExists()
 		}
 		dir = parent
 	}
+}
+
+func findGlobalConfigIfExists() string {
+	p := ResolveGlobalConfigPath()
+	if p == "" {
+		return ""
+	}
+	if info, err := os.Stat(p); err == nil && !info.IsDir() {
+		return p
+	}
+	return ""
 }
 
 // Load decodes orchestrar.toml on top of DefaultConfig() and validates constraints.
@@ -38,27 +63,36 @@ func Load(startDir string) (domain.Config, string, error) {
 	return cfg, cfgPath, err
 }
 
+// LoadFile decodes and validates a specific orchestrar.toml file on top of DefaultConfig().
+func LoadFile(path string) (domain.Config, []string, error) {
+	cfg := DefaultConfig()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return cfg, nil, err
+	}
+	if err := toml.Unmarshal(raw, &cfg); err != nil {
+		return cfg, nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	warnings, err := Validate(cfg)
+	if err != nil {
+		return cfg, warnings, err
+	}
+	return cfg, warnings, nil
+}
+
 // LoadWithWarnings decodes orchestrar.toml, validates constraints, and returns any
 // non-blocking configuration warnings alongside the resolved config and path.
 func LoadWithWarnings(startDir string) (domain.Config, string, []string, error) {
 	cfg := DefaultConfig()
 	cfgPath := FindConfigPath(startDir)
 	if cfgPath == "" {
+		if envPath := strings.TrimSpace(os.Getenv("ORCHESTRAR_CONFIG")); envPath != "" {
+			return cfg, envPath, nil, fmt.Errorf("ORCHESTRAR_CONFIG %q does not exist", envPath)
+		}
 		return cfg, "", nil, nil
 	}
-
-	raw, err := os.ReadFile(cfgPath)
-	if err != nil {
-		return cfg, cfgPath, nil, fmt.Errorf("read %s: %w", ConfigFileName, err)
-	}
-	if err := toml.Unmarshal(raw, &cfg); err != nil {
-		return cfg, cfgPath, nil, fmt.Errorf("parse %s: %w", ConfigFileName, err)
-	}
-	warnings, err := Validate(cfg)
-	if err != nil {
-		return cfg, cfgPath, warnings, err
-	}
-	return cfg, cfgPath, warnings, nil
+	loaded, warnings, err := LoadFile(cfgPath)
+	return loaded, cfgPath, warnings, err
 }
 
 // StarterTOML returns a clean starter orchestrar.toml for `orchestrar init`.

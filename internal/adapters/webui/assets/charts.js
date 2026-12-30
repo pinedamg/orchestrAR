@@ -110,6 +110,15 @@
     drawGrid(ctx, pad, plotW, plotH, maxVal, border, muted, 'ms');
 
     const drawLine = (key, color) => {
+      if (series.length === 1) {
+        const x = pad.left + plotW / 2;
+        const y = pad.top + plotH - ((series[0][key] || 0) / maxVal) * plotH;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
       ctx.beginPath();

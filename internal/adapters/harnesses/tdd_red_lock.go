@@ -14,14 +14,6 @@ import (
 
 const RuleTDDRedLock = "tdd_red_lock"
 
-var shellInfraErrorMarkers = []string{
-	"exit status 127",
-	"exit status 126",
-	"command not found",
-	"executable file not found",
-	"no such file or directory",
-}
-
 // TDDRedLockHarness enforces a verified failing test (RED) before writing production code.
 // It only runs in ModeHook (never blocking offline ModeCheck / CI).
 type TDDRedLockHarness struct {
@@ -63,7 +55,10 @@ func (h *TDDRedLockHarness) Evaluate(_ context.Context, ev domain.Event) domain.
 		return domain.AllowDecision(RuleTDDRedLock)
 	}
 
-	repoRoot := config.ResolveRepoRoot(ev.CWD)
+	repoRoot := strings.TrimSpace(ev.RepoRoot)
+	if repoRoot == "" {
+		repoRoot = config.ResolveRepoRoot(ev.CWD)
+	}
 	switch ev.Kind {
 	case domain.EventPostCommand:
 		return h.handlePostCommand(repoRoot, ev)
@@ -98,8 +93,8 @@ func (h *TDDRedLockHarness) handlePostCommand(repoRoot string, ev domain.Event) 
 		return domain.AllowDecision(RuleTDDRedLock)
 	}
 
-	if strings.TrimSpace(ev.TranscriptPath) == "" {
-		// Direct unit test / no transcript: passing command clears RED lock.
+	if strings.TrimSpace(ev.TranscriptPath) == "" || ev.StepIdx <= 0 {
+		// Direct unit test or host without step-indexed transcript: passing command clears RED lock.
 		st.TDD = nil
 		_ = h.store.Save(st)
 		return domain.AllowDecision(RuleTDDRedLock)
@@ -216,21 +211,30 @@ func (h *TDDRedLockHarness) resolvePendingTranscript(st ports.SessionState, fall
 func (h *TDDRedLockHarness) matchesTestCommand(raw string) bool {
 	patterns := append([]string{}, h.cfg.TestCommandPatterns...)
 	patterns = append(patterns, h.extraPatterns...)
-	for _, seg := range splitCommandSegments(raw) {
-		tokens := stripEnvAndWrapper(strings.Fields(seg))
-		if len(tokens) == 0 || tokens[0] == "git" {
+	segs := splitCommandSegments(raw)
+	var last string
+	for i := len(segs) - 1; i >= 0; i-- {
+		if strings.TrimSpace(segs[i]) != "" {
+			last = segs[i]
+			break
+		}
+	}
+	if last == "" {
+		return false
+	}
+	tokens := stripEnvAndWrapper(strings.Fields(last))
+	if len(tokens) == 0 || tokens[0] == "git" {
+		return false
+	}
+	joined := strings.Join(tokens, " ")
+	for _, pat := range patterns {
+		pTokens := strings.Fields(strings.ToLower(strings.TrimSpace(pat)))
+		if len(pTokens) == 0 {
 			continue
 		}
-		joined := strings.Join(tokens, " ")
-		for _, pat := range patterns {
-			pTokens := strings.Fields(strings.ToLower(strings.TrimSpace(pat)))
-			if len(pTokens) == 0 {
-				continue
-			}
-			pStr := strings.Join(pTokens, " ")
-			if joined == pStr || strings.HasPrefix(joined, pStr+" ") {
-				return true
-			}
+		pStr := strings.Join(pTokens, " ")
+		if joined == pStr || strings.HasPrefix(joined, pStr+" ") {
+			return true
 		}
 	}
 	return false
@@ -250,9 +254,20 @@ func stripEnvAndWrapper(tokens []string) []string {
 			i++
 			continue
 		}
-		if tok == "rtk" {
+		base := strings.ToLower(filepath.Base(filepath.ToSlash(tok)))
+		switch base {
+		case "rtk":
 			i++
-			if i < len(tokens) && tokens[i] == "proxy" {
+			if i < len(tokens) && strings.ToLower(tokens[i]) == "proxy" {
+				i++
+			}
+			continue
+		case "env", "npx":
+			i++
+			continue
+		case "uv", "poetry":
+			i++
+			if i < len(tokens) && strings.ToLower(tokens[i]) == "run" {
 				i++
 			}
 			continue
@@ -268,14 +283,4 @@ func stripEnvAndWrapper(tokens []string) []string {
 		out = append(out, tok)
 	}
 	return out
-}
-
-func isShellInfraError(toolErr string) bool {
-	low := strings.ToLower(toolErr)
-	for _, marker := range shellInfraErrorMarkers {
-		if strings.Contains(low, marker) {
-			return true
-		}
-	}
-	return false
 }

@@ -26,10 +26,24 @@ func NormalizeEntry(e ports.TelemetryEntry) ports.TelemetryEntry {
 	if e.HookKind == "" {
 		e.HookKind = inferHookKind(e)
 	}
+	e.Provider = strings.TrimSpace(e.Provider)
+	if e.Provider == "" {
+		e.Provider = inferProvider(e)
+	}
+	e.SessionTitle = strings.TrimSpace(e.SessionTitle)
 	if strings.TrimSpace(e.Summary) == "" {
 		e.Summary = BuildSummary(e)
 	}
 	return e
+}
+
+func inferProvider(e ports.TelemetryEntry) string {
+	switch e.ToolName {
+	case "Bash", "Monitor", "Edit", "Write", "MultiEdit":
+		return "claude"
+	default:
+		return "antigravity"
+	}
 }
 
 // BuildSummary produces a concise, human-readable Action -> Outcome description
@@ -56,7 +70,7 @@ func describeAction(e ports.TelemetryEntry) string {
 			target = "file"
 		}
 		verb := "Edited"
-		if e.ToolName == "write_file" || e.ToolName == "write_to_file" {
+		if e.ToolName == "write_file" || e.ToolName == "write_to_file" || e.ToolName == "Write" {
 			verb = "Wrote"
 		}
 		if e.LinesDelta > 0 {
@@ -166,9 +180,6 @@ func inferHookKind(e ports.TelemetryEntry) string {
 	case "line_budget", "arch_layers", "anti_cheat_guard", "tdd_red_lock", "bdd_spec_gate", "go:gofmt", "python:ruff":
 		return string(domain.EventPreWrite)
 	default:
-		if e.HookKind != "" {
-			return e.HookKind
-		}
 		return "hook"
 	}
 }
@@ -182,8 +193,9 @@ func looksLikeFilePath(t string) bool {
 
 func compactReason(r string) string {
 	s := strings.Join(strings.Fields(r), " ")
-	if len(s) > 120 {
-		return s[:117] + "..."
+	runes := []rune(s)
+	if len(runes) > 120 {
+		return string(runes[:117]) + "..."
 	}
 	return s
 }

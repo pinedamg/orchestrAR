@@ -94,6 +94,12 @@ func RunDirTool(ctx context.Context, bin string, args []string, dir string) (str
 
 // RunTempFileTool writes virtual file content to a temporary file preserving extension and executes bin.
 func RunTempFileTool(ctx context.Context, bin string, argsPrefix []string, vf domain.VirtualFile) (string, error) {
+	return RunTempFileToolInDir(ctx, bin, argsPrefix, "", vf)
+}
+
+// RunTempFileToolInDir writes virtual file content to a temporary file preserving extension
+// and executes bin inside workDir (when non-empty).
+func RunTempFileToolInDir(ctx context.Context, bin string, argsPrefix []string, workDir string, vf domain.VirtualFile) (string, error) {
 	ext := filepath.Ext(vf.Path)
 	tmp, err := os.CreateTemp("", "orchestrar-*"+ext)
 	if err != nil {
@@ -111,6 +117,9 @@ func RunTempFileTool(ctx context.Context, bin string, argsPrefix []string, vf do
 
 	args := append(append([]string{}, argsPrefix...), tmp.Name())
 	cmd := exec.CommandContext(ctx, bin, args...)
+	if workDir != "" {
+		cmd.Dir = workDir
+	}
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -124,7 +133,8 @@ func RunAstGrepVirtual(ctx context.Context, adapterName, rule string, vf domain.
 	if bin == "" {
 		return MissingToolDecision(adapterName, "ast-grep", mode, required)
 	}
-	out, err := RunTempFileTool(ctx, bin, []string{"scan"}, vf)
+	args, workDir := resolveAstGrepArgs(vf.Path)
+	out, err := RunTempFileToolInDir(ctx, bin, args, workDir, vf)
 	if err != nil {
 		msg := out
 		if msg == "" {
@@ -133,4 +143,44 @@ func RunAstGrepVirtual(ctx context.Context, adapterName, rule string, vf domain.
 		return WarnOrDeny(rule, msg, mode)
 	}
 	return domain.AllowDecision(rule)
+}
+
+func resolveAstGrepArgs(filePath string) ([]string, string) {
+	abs := filePath
+	if abs != "" && !filepath.IsAbs(abs) {
+		if a, err := filepath.Abs(abs); err == nil {
+			abs = a
+		}
+	}
+	if abs != "" {
+		if cfg, dir := findAstGrepConfig(filepath.Dir(abs)); cfg != "" {
+			return []string{"scan", "--config", cfg}, dir
+		}
+	}
+	if filePath == "" || !filepath.IsAbs(filePath) {
+		if cwd, err := os.Getwd(); err == nil {
+			if cfg, dir := findAstGrepConfig(cwd); cfg != "" {
+				return []string{"scan", "--config", cfg}, dir
+			}
+		}
+	}
+	return []string{"scan"}, ""
+}
+
+func findAstGrepConfig(startDir string) (string, string) {
+	candidates := []string{"sgconfig.yml", "sgconfig.yaml", filepath.Join(".orchestrar", "sgconfig.yml")}
+	dir := startDir
+	for {
+		for _, c := range candidates {
+			p := filepath.Join(dir, c)
+			if info, err := os.Stat(p); err == nil && !info.IsDir() {
+				return p, dir
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", ""
+		}
+		dir = parent
+	}
 }

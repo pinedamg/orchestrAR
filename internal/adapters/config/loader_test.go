@@ -4,10 +4,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/pinedamg/orchestrAR/internal/core/domain"
 )
 
 func TestLoadZeroConfigDefaults(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("ORCHESTRAR_CONFIG", "")
 	cfg, path, err := Load(dir)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -20,6 +24,30 @@ func TestLoadZeroConfigDefaults(t *testing.T) {
 	}
 	if !cfg.Safety.BlockNoVerify {
 		t.Fatal("expected block_no_verify default true")
+	}
+}
+
+func TestLoadGlobalConfigFallback(t *testing.T) {
+	home := t.TempDir()
+	repo := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ORCHESTRAR_CONFIG", "")
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	globalPath := filepath.Join(home, ".config", PluginName, ConfigFileName)
+	if err := os.MkdirAll(filepath.Dir(globalPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(globalPath, []byte("version = 2\n[limits]\nmax_file_lines = 222\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, gotPath, err := Load(repo)
+	if err != nil {
+		t.Fatalf("Load global fallback failed: %v", err)
+	}
+	if gotPath != globalPath || cfg.Limits.MaxFileLines != 222 {
+		t.Fatalf("expected global config %s with 222, got %q / %d", globalPath, gotPath, cfg.Limits.MaxFileLines)
 	}
 }
 
@@ -180,6 +208,36 @@ func TestStopMaxRetriesValidationAndNewDefaults(t *testing.T) {
 	}
 	if _, _, err := Load(dir); err == nil {
 		t.Fatal("expected Load to fail when stop.max_retries = 11")
+	}
+
+	// Verify expanded Validate rejects typos, negative limits, and bad regexes.
+	for name, mutate := range map[string]func(*domain.Config){
+		"bad_tdd_mode":    func(c *domain.Config) { c.TDD.Mode = "red_lock" },
+		"bad_arch_preset": func(c *domain.Config) { c.Architecture.Preset = "hex" },
+		"bad_breaker":     func(c *domain.Config) { c.Breaker.Action = "block" },
+		"neg_max_lines":   func(c *domain.Config) { c.Limits.MaxFileLines = -5 },
+		"bad_deny_regex":  func(c *domain.Config) { c.Safety.DenyPatterns = []string{"[unclosed"} },
+	} {
+		c := DefaultConfig()
+		mutate(&c)
+		if _, err := Validate(c); err == nil {
+			t.Errorf("%s: expected validation error, got nil", name)
+		}
+	}
+
+	// Verify LoadFile reads an explicit target file directly.
+	explicit := filepath.Join(t.TempDir(), "custom.toml")
+	if err := os.WriteFile(explicit, []byte("version = 2\n[limits]\nmax_file_lines = 180\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _, err := LoadFile(explicit); err != nil || cfg.Limits.MaxFileLines != 180 {
+		t.Fatalf("LoadFile failed: cfg=%d err=%v", cfg.Limits.MaxFileLines, err)
+	}
+
+	// Explicit ORCHESTRAR_CONFIG pointing to nonexistent path must error.
+	t.Setenv("ORCHESTRAR_CONFIG", filepath.Join(t.TempDir(), "missing.toml"))
+	if _, _, err := Load(t.TempDir()); err == nil {
+		t.Fatal("expected error when explicit ORCHESTRAR_CONFIG does not exist")
 	}
 }
 

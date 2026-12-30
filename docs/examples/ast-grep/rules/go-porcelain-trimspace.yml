@@ -1,0 +1,11 @@
+id: go-porcelain-trimspace
+language: go
+severity: error
+message: "strings.TrimSpace sobre salida de git status --porcelain recorta la columna de estado; usá strings.TrimRight(string(out), \"\\r\\n\")"
+rule:
+  pattern: strings.TrimSpace($OUT)
+  inside:
+    kind: function_declaration
+    has:
+      pattern: '"--porcelain"'
+      stopBy: end

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
+	"github.com/pinedamg/orchestrAR/internal/adapters/hostdetect"
 	"github.com/pinedamg/orchestrAR/internal/adapters/languages/golang"
 	"github.com/pinedamg/orchestrAR/internal/adapters/languages/python"
 	"github.com/pinedamg/orchestrAR/internal/adapters/languages/ruby"
@@ -73,13 +74,13 @@ func detectedRequiredTools(cfg domain.Config, repoRoot string) []string {
 	return tools
 }
 
-// EnabledHarnessNames returns the configured active guardrail names for cfg.
+// EnabledHarnessNames returns canonical active guardrail IDs for cfg.
 func EnabledHarnessNames(cfg domain.Config) []string {
-	return enabledHarnessNames(cfg)
-}
-
-func enabledHarnessNames(cfg domain.Config) []string {
-	out := []string{"line_budget", "shell_safety"}
+	var out []string
+	if cfg.Limits.MaxFileLines > 0 || cfg.Limits.MaxTSXLines > 0 {
+		out = append(out, "line_budget")
+	}
+	out = append(out, "shell_safety")
 	if cfg.TDD.Mode == "red-lock" {
 		out = append(out, "tdd_red_lock")
 	}
@@ -96,17 +97,55 @@ func enabledHarnessNames(cfg domain.Config) []string {
 		out = append(out, "stop_gate")
 	}
 	preset := strings.ToLower(strings.TrimSpace(cfg.Architecture.Preset))
-	if preset != "" && preset != "off" {
-		out = append(out, fmt.Sprintf("arch_layers(%s)", preset))
-	} else if len(cfg.Architecture.Layers) > 0 {
-		out = append(out, "arch_layers(custom)")
+	if (preset != "" && preset != "off") || len(cfg.Architecture.Layers) > 0 {
+		out = append(out, "arch_layers")
 	}
 	for _, ext := range cfg.Harnesses.External {
-		if ext.Enabled {
-			out = append(out, "ext:"+ext.Name)
+		if ext.Enabled && strings.TrimSpace(ext.Name) != "" {
+			out = append(out, ext.Name)
 		}
 	}
 	return out
+}
+
+// statusHarnessNames returns human-readable display labels for Status output only.
+func statusHarnessNames(cfg domain.Config) []string {
+	canonical := EnabledHarnessNames(cfg)
+	preset := strings.ToLower(strings.TrimSpace(cfg.Architecture.Preset))
+	extSet := make(map[string]bool, len(cfg.Harnesses.External))
+	for _, ext := range cfg.Harnesses.External {
+		if ext.Enabled && strings.TrimSpace(ext.Name) != "" {
+			extSet[ext.Name] = true
+		}
+	}
+	out := make([]string, 0, len(canonical))
+	for _, id := range canonical {
+		switch {
+		case id == "arch_layers":
+			if preset != "" && preset != "off" {
+				out = append(out, fmt.Sprintf("arch_layers(%s)", preset))
+			} else {
+				out = append(out, "arch_layers(custom)")
+			}
+		case extSet[id]:
+			out = append(out, "ext:"+id)
+		default:
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func formatHostSummaries(statuses []hostdetect.HostStatus) string {
+	parts := make([]string, 0, len(statuses))
+	for _, h := range statuses {
+		state := "missing"
+		if h.Detected {
+			state = "detected"
+		}
+		parts = append(parts, fmt.Sprintf("%s=%s", h.DisplayName, state))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func inspectPluginDir(dir string) (string, string) {

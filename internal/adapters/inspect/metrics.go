@@ -17,7 +17,7 @@ const tailEventsLimit = 5
 // distinct repos, and the latest 5 events.
 func Metrics(dataDir string, out io.Writer) int {
 	path := telemetry.EventsPath(dataDir)
-	entries, err := telemetry.ReadEvents(path)
+	entries, err := telemetry.ReadIncremental(dataDir)
 	if err != nil {
 		_, _ = fmt.Fprintf(out, "metrics error: %v\n", err)
 		return 1

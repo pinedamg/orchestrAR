@@ -73,6 +73,12 @@ func Install(opts Options) (Result, error) {
 	if binDir == "" {
 		binDir = DefaultBinDir()
 	}
+	if pluginDir == "" {
+		return Result{}, fmt.Errorf("plugin directory cannot be empty")
+	}
+	if binDir == "" {
+		return Result{}, fmt.Errorf("binary directory cannot be empty")
+	}
 	srcBin := opts.SourceBinary
 	if srcBin == "" {
 		exe, err := os.Executable()
@@ -132,6 +138,12 @@ func Uninstall(pluginDir, binDir string) error {
 	}
 	if binDir == "" {
 		binDir = DefaultBinDir()
+	}
+	if pluginDir == "" {
+		return fmt.Errorf("plugin directory cannot be empty")
+	}
+	if binDir == "" {
+		return fmt.Errorf("binary directory cannot be empty")
 	}
 	linkPath := filepath.Join(binDir, BinaryName())
 	if err := os.Remove(linkPath); err != nil && !os.IsNotExist(err) {
@@ -228,7 +240,8 @@ func linkBinaryAtomic(targetBin, binDir string) (string, error) {
 	return linkPath, nil
 }
 
-func writeFileAtomic(dst string, data []byte, perm os.FileMode) error {
+// WriteFileAtomic writes data to dst atomically via temp file + rename.
+func WriteFileAtomic(dst string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
@@ -259,6 +272,10 @@ func writeFileAtomic(dst string, data []byte, perm os.FileMode) error {
 	}
 	cleanup = false
 	return nil
+}
+
+func writeFileAtomic(dst string, data []byte, perm os.FileMode) error {
+	return WriteFileAtomic(dst, data, perm)
 }
 
 func sameFile(a, b string) bool {

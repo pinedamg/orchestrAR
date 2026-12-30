@@ -15,17 +15,16 @@ const (
 	defaultHeight = 36
 )
 
-var decisionCycle = []string{"", "deny", "force_ask", "warn", "allow"}
+var decisionCycle = []string{"deny", "force_ask", "warn", "allow"}
 
 // Options configures the orchestrAR watch live TUI.
 type Options struct {
-	CWD      string
-	DataDir  string
-	Filter   app.EventFilter
-	Width    int
-	Height   int
-	NoWatch  bool
-	OnceOnly bool
+	CWD     string
+	DataDir string
+	Filter  app.EventFilter
+	Width   int
+	Height  int
+	NoWatch bool
 }
 
 // Model implements charm.land/bubbletea/v2.Model for live governance observability.
@@ -45,7 +44,6 @@ type Model struct {
 	width       int
 	height      int
 	watchCh     chan struct{}
-	cleanupFn   func()
 }
 
 // NewModel builds an initialized TUI model from the current telemetry snapshot.
@@ -77,7 +75,6 @@ func Run(opts Options) error {
 	if !opts.NoWatch {
 		ch, cleanup := startFSWatcher(m.snap.DataDir)
 		m.watchCh = ch
-		m.cleanupFn = cleanup
 		defer cleanup()
 	}
 	_, err := tea.NewProgram(m).Run()
@@ -103,11 +100,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		return m, nil
+	case pollTickMsg:
+		return m, tea.Batch(reloadCmd(m.opts.CWD, m.opts.DataDir), tickPoll())
 	case fsChangeMsg:
 		if m.watchCh != nil {
 			return m, tea.Batch(reloadCmd(m.opts.CWD, m.opts.DataDir), waitFSChange(m.watchCh))
 		}
-		return m, tea.Batch(reloadCmd(m.opts.CWD, m.opts.DataDir), tickPoll())
+		return m, reloadCmd(m.opts.CWD, m.opts.DataDir)
 	case refreshMsg:
 		m.snap = msg.snap
 		m.recompute()
@@ -186,6 +185,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "r":
 		m.filter.Repo = cycleValue(m.snap.Repos, m.filter.Repo)
 		m.recompute()
+	case "p":
+		m.filter.Provider = cycleValue(m.snap.Providers, normalizeProvider(m.filter.Provider))
+		m.recompute()
 	case "f":
 		m.filter.Folder = cycleValue(m.snap.Folders, m.filter.Folder)
 		m.recompute()
@@ -193,7 +195,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.filter.Session = cycleValue(m.snap.Sessions, m.filter.Session)
 		m.recompute()
 	case "d":
-		m.filter.Decision = cycleValue(decisionCycle[1:], m.filter.Decision)
+		m.filter.Decision = cycleValue(decisionCycle, m.filter.Decision)
 		m.recompute()
 	case "/":
 		m.searchMode = true
@@ -221,7 +223,7 @@ func (m *Model) recompute() {
 	if q := strings.ToLower(strings.TrimSpace(m.searchQuery)); q != "" {
 		matched := make([]ports.TelemetryEntry, 0, len(base))
 		for _, e := range base {
-			hay := strings.ToLower(fmt.Sprintf("%s %s %s %s %s %s", e.Repo, e.Folder, e.ConversationID, e.Target, e.Rule, e.Summary))
+			hay := strings.ToLower(fmt.Sprintf("%s %s %s %s %s %s %s %s", e.Repo, e.Folder, e.Provider, e.ConversationID, e.SessionTitle, e.Target, e.Rule, e.Summary))
 			if strings.Contains(hay, q) {
 				matched = append(matched, e)
 			}
@@ -239,6 +241,21 @@ func (m *Model) recompute() {
 	}
 	if m.cursor < 0 {
 		m.cursor = 0
+	}
+}
+
+func normalizeProvider(p string) string {
+	switch strings.ToLower(strings.TrimSpace(p)) {
+	case "agy":
+		return "antigravity"
+	case "cld":
+		return "claude"
+	case "cdx":
+		return "codex"
+	case "ap":
+		return "agentplugins"
+	default:
+		return strings.ToLower(strings.TrimSpace(p))
 	}
 }
 

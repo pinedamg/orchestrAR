@@ -1,0 +1,6 @@
+id: js-no-innerhtml
+language: javascript
+severity: error
+message: "Asignación directa a innerHTML introduce riesgo XSS; usá textContent o APIs DOM seguras"
+rule:
+  pattern: $EL.innerHTML = $VAL

@@ -48,6 +48,8 @@ type TelemetryEntry struct {
 	Repo           string              `json:"repo,omitempty"`
 	Folder         string              `json:"folder,omitempty"`
 	ConversationID string              `json:"conversation_id,omitempty"`
+	SessionTitle   string              `json:"session_title,omitempty"`
+	Provider       string              `json:"provider,omitempty"`
 	StepIdx        int                 `json:"step_idx,omitempty"`
 	ToolCallID     string              `json:"tool_call_id,omitempty"`
 	Model          string              `json:"model,omitempty"`

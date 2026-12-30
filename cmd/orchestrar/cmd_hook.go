@@ -11,7 +11,9 @@ import (
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/agentplugins"
 	"github.com/pinedamg/orchestrAR/internal/adapters/antigravity"
+	"github.com/pinedamg/orchestrAR/internal/adapters/claudecode"
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
+	"github.com/pinedamg/orchestrAR/internal/adapters/hookio"
 	"github.com/pinedamg/orchestrAR/internal/adapters/state"
 	"github.com/pinedamg/orchestrAR/internal/adapters/stopgate"
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
@@ -19,41 +21,70 @@ import (
 
 const (
 	formatAntigravity  = "antigravity"
+	formatClaude       = "claude"
+	formatCodex        = "codex"
 	formatAgentPlugins = "agentplugins"
 )
 
+func resolveHostAdapter(format string, stderr io.Writer) hookio.HostAdapter {
+	switch strings.ToLower(strings.TrimSpace(format)) {
+	case "", formatAntigravity:
+		return antigravity.NewAdapter()
+	case formatClaude, "claudecode":
+		return claudecode.NewAdapter()
+	case formatCodex:
+		return agentplugins.NewAdapter(agentplugins.WithProvider(formatCodex))
+	case formatAgentPlugins:
+		return agentplugins.NewAdapter()
+	default:
+		if stderr != nil {
+			_, _ = fmt.Fprintf(stderr, "[orchestrAR] unknown hook --format %q, falling back to %q\n", format, formatAntigravity)
+		}
+		return antigravity.NewAdapter()
+	}
+}
+
 func cmdHook(args []string, dataDir string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	mode := hookMode(args)
-	format := hookFormat(args)
+	adapter := resolveHostAdapter(hookFormat(args), stderr)
+	emitted := false
+	emit := func(out hookio.HookOutput) int {
+		if emitted {
+			return out.ExitCode
+		}
+		emitted = true
+		return hookio.WriteOutput(out, stdout, stderr)
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			_, _ = fmt.Fprintf(stderr, "[orchestrAR] recovered panic: %v\n", r)
-			if mode == "post-test" || mode == "stop" {
-				_, _ = io.WriteString(stdout, "{}\n")
-			} else {
-				d := domain.DenyWithRemediation(
-					"orchestrar_hook",
-					fmt.Sprintf("internal hook panic: %v", r),
-					"check orchestrar health and inspect the command/payload before retrying",
-				)
-				writeJSON(stdout, antigravity.HookResponse{Decision: string(d.Kind), Reason: d.Reason})
+			if emitted {
+				return
 			}
-			code = 0
+			switch mode {
+			case "stop":
+				code = emit(adapter.RenderStopResult(hookio.StopResult{}))
+			case "session-start":
+				code = emit(adapter.RenderSessionBanner(""))
+			case "post-test":
+				code = emit(adapter.RenderPostOutput())
+			default:
+				code = emit(adapter.RenderPrePanic(r))
+			}
 		}
 	}()
 
 	switch mode {
 	case "session-start":
-		return runSessionStartHook(args, dataDir, stdin, stderr, stdout)
+		return runSessionStartHook(args, dataDir, adapter, stdin, stdout, stderr, emit)
 	case "pre":
-		return runPreHook(dataDir, format, stdin, stdout, stderr)
+		return runPreHook(dataDir, adapter, stdin, stdout, stderr, emit)
 	case "post-test":
-		return runPostTestHook(dataDir, stdin, stderr, stdout)
+		return runPostTestHook(dataDir, adapter, stdin, stdout, stderr, emit)
 	case "stop":
-		return runStopHook(dataDir, format, stdin, stdout, stderr)
+		return runStopHook(dataDir, adapter, stdin, stdout, stderr, emit)
 	default:
-		writeJSON(stdout, antigravity.HookResponse{Decision: string(domain.DecisionAllow)})
-		return 0
+		return emit(adapter.RenderPreDecision(domain.AllowDecision("hook")))
 	}
 }
 
@@ -87,26 +118,18 @@ func hookMode(args []string) string {
 	return ""
 }
 
-func runPreHook(dataDir, format string, stdin io.Reader, stdout, stderr io.Writer) int {
+func runPreHook(dataDir string, adapter hookio.HostAdapter, stdin io.Reader, stdout, stderr io.Writer, emit func(hookio.HookOutput) int) int {
 	raw, err := io.ReadAll(stdin)
 	if err != nil {
-		writeJSON(stdout, antigravity.HookResponse{Decision: string(domain.DecisionAllow)})
-		return 0
+		return emit(adapter.RenderPreDecision(domain.AllowDecision("hook")))
 	}
 
-	var ev domain.Event
-	var ok bool
-	if format == formatAgentPlugins {
-		ev, ok, err = agentplugins.ParsePreToolUse(raw)
-	} else {
-		ev, ok, err = antigravity.ParsePreToolUse(raw)
-	}
+	ev, ok, err := adapter.ParsePreToolUse(raw)
 	if err != nil || !ok {
 		if err != nil {
 			_, _ = fmt.Fprintf(stderr, "[orchestrAR] payload notice: %v\n", err)
 		}
-		writeJSON(stdout, antigravity.HookResponse{Decision: string(domain.DecisionAllow)})
-		return 0
+		return emit(adapter.RenderPreDecision(domain.AllowDecision("hook")))
 	}
 
 	cfg, err := loadHookConfig(ev.CWD, stderr)
@@ -116,29 +139,23 @@ func runPreHook(dataDir, format string, stdin io.Reader, stdout, stderr io.Write
 			err.Error(),
 			"fix orchestrar.toml (or validate against schemas/orchestrar.schema.json) before retrying",
 		)
-		writeJSON(stdout, antigravity.HookResponse{Decision: string(d.Kind), Reason: d.Reason})
-		return 0
+		return emit(adapter.RenderPreDecision(d))
 	}
 	dispatcher, _ := buildDispatcher(cfg, dataDir)
 	decision := dispatcher.Evaluate(context.Background(), ev)
-	if format == formatAgentPlugins {
-		writeJSON(stdout, agentplugins.RenderPreResponse(decision, stderr))
-		return 0
-	}
-	writeJSON(stdout, antigravity.RenderHookResponse(decision, stderr))
-	return 0
+	return emit(adapter.RenderPreDecision(decision))
 }
 
-func runPostTestHook(dataDir string, stdin io.Reader, stderr, stdout io.Writer) int {
+func runPostTestHook(dataDir string, adapter hookio.HostAdapter, stdin io.Reader, stdout, stderr io.Writer, emit func(hookio.HookOutput) int) int {
 	defer func() {
-		_, _ = io.WriteString(stdout, "{}\n")
+		_ = emit(adapter.RenderPostOutput())
 	}()
 
 	raw, err := io.ReadAll(stdin)
 	if err != nil {
 		return 0
 	}
-	ev, ok, err := antigravity.ParsePostToolUse(raw)
+	ev, ok, err := adapter.ParsePostToolUse(raw)
 	if err != nil || !ok {
 		if err != nil {
 			_, _ = fmt.Fprintf(stderr, "[orchestrAR] post-tool notice: %v\n", err)
@@ -155,61 +172,39 @@ func runPostTestHook(dataDir string, stdin io.Reader, stderr, stdout io.Writer) 
 	return 0
 }
 
-func runStopHook(dataDir, format string, stdin io.Reader, stdout, stderr io.Writer) int {
+func runStopHook(dataDir string, adapter hookio.HostAdapter, stdin io.Reader, stdout, stderr io.Writer, emit func(hookio.HookOutput) int) int {
 	raw, err := io.ReadAll(stdin)
 	if err != nil {
-		writeJSON(stdout, antigravity.StopResponse{})
-		return 0
+		return emit(adapter.RenderStopResult(hookio.StopResult{}))
 	}
-	var payload antigravity.StopPayload
-	if format == formatAgentPlugins {
-		ap, parseErr := agentplugins.ParseStop(raw)
-		if parseErr != nil {
-			_, _ = fmt.Fprintf(stderr, "[orchestrAR] stop payload notice: %v\n", parseErr)
-			writeJSON(stdout, agentplugins.StopResponse{})
-			return 0
-		}
-		payload = antigravity.StopPayload{
-			ConversationID:     ap.ConversationID,
-			CWD:                ap.CWD,
-			TerminationReason:  ap.TerminationReason,
-			ContinuationActive: ap.ContinuationActive,
-		}
-	} else {
-		payload, err = antigravity.ParseStop(raw)
-		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "[orchestrAR] stop payload notice: %v\n", err)
-			writeJSON(stdout, antigravity.StopResponse{})
-			return 0
-		}
+	req, err := adapter.ParseStop(raw)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "[orchestrAR] stop payload notice: %v\n", err)
+		return emit(adapter.RenderStopResult(hookio.StopResult{}))
 	}
-	cfg, err := loadHookConfig(payload.CWD, stderr)
+	if req.ShortCircuit {
+		return emit(adapter.RenderStopResult(hookio.StopResult{}))
+	}
+	cfg, err := loadHookConfig(req.CWD, stderr)
 	if err != nil || !cfg.Stop.Enabled {
-		writeJSON(stdout, antigravity.StopResponse{})
-		return 0
+		return emit(adapter.RenderStopResult(hookio.StopResult{}))
 	}
-	repoRoot := config.ResolveRepoRoot(payload.CWD)
+	repoRoot := config.ResolveRepoRoot(req.CWD)
 	changed, diffText := stopgate.CollectGitChanges(repoRoot)
 	store := state.NewFileStore(dataDir)
 	verifier := func(ctx context.Context, level stopgate.CheckLevel, files []string) error {
 		return stopgate.DefaultVerify(ctx, repoRoot, level, files, func(targets []string) error {
 			var cOut, cErr bytes.Buffer
-			if code := cmdCheck(targets, dataDir, &cOut, &cErr); code != 0 {
+			if code := runCheckInDir(repoRoot, targets, dataDir, &cOut, &cErr); code != 0 {
 				return fmt.Errorf("orchestrar check failed:\n%s", cErr.String())
 			}
 			return nil
 		})
 	}
 	start := time.Now()
-	level := stopgate.ClassifyChanges(cfg.Stop, changed, diffText)
-	resp := stopgate.EvaluateStop(context.Background(), cfg.Stop, store, repoRoot, payload, changed, diffText, verifier)
-	recordStopTelemetry(cfg, dataDir, repoRoot, payload, level, changed, resp, time.Since(start))
-	if format == formatAgentPlugins {
-		writeJSON(stdout, agentplugins.RenderStopResponse(resp.Decision, resp.Reason))
-		return 0
-	}
-	writeJSON(stdout, resp)
-	return 0
+	result, level, attempt := stopgate.EvaluateStopRequest(context.Background(), cfg.Stop, store, repoRoot, req, changed, diffText, verifier)
+	recordStopTelemetry(cfg, dataDir, repoRoot, req, level, attempt, changed, result, time.Since(start))
+	return emit(adapter.RenderStopResult(result))
 }
 
 func loadHookConfig(cwd string, stderr io.Writer) (domain.Config, error) {

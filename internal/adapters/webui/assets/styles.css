@@ -1,23 +1,33 @@
 :root {
   color-scheme: light dark;
-  --bg-light: oklch(97.5% 0.006 250);
-  --bg-dark: oklch(14.5% 0.018 255);
-  --panel-light: oklch(100% 0 0);
-  --panel-dark: oklch(19.5% 0.02 255);
-  --border-light: oklch(86% 0.012 250);
-  --border-dark: oklch(30% 0.025 255);
-  --fg-light: oklch(18% 0.02 255);
-  --fg-dark: oklch(93% 0.01 250);
-  --muted-light: oklch(44% 0.02 255);
-  --muted-dark: oklch(69% 0.02 250);
-  --accent-light: oklch(52% 0.19 245);
-  --accent-dark: oklch(76% 0.14 225);
-  --ok-light: oklch(46% 0.14 155);
-  --ok-dark: oklch(76% 0.14 155);
-  --warn-light: oklch(53% 0.15 70);
-  --warn-dark: oklch(80% 0.15 80);
-  --deny-light: oklch(49% 0.2 25);
-  --deny-dark: oklch(72% 0.18 25);
+  /* Argentina Flag palette (docs/internal/design-guide.md) */
+  --ar-sky-dark: #74ACDF;
+  --ar-sky-light: #1F6FB2;
+  --ar-sun-dark: #F6B40E;
+  --ar-sun-light: #B77900;
+  --ar-night: #0B1320;
+  --ar-surface: #132033;
+  --ar-border: #263B57;
+  --ar-muted: #9BB2C9;
+
+  --bg-light: #F4F8FC;
+  --bg-dark: var(--ar-night);
+  --panel-light: #FFFFFF;
+  --panel-dark: var(--ar-surface);
+  --border-light: #C7D8E8;
+  --border-dark: var(--ar-border);
+  --fg-light: #0B1320;
+  --fg-dark: #F1F5F9;
+  --muted-light: #4C647D;
+  --muted-dark: var(--ar-muted);
+  --accent-light: var(--ar-sky-light);
+  --accent-dark: var(--ar-sky-dark);
+  --ok-light: #15803D;
+  --ok-dark: #4ADE80;
+  --warn-light: var(--ar-sun-light);
+  --warn-dark: var(--ar-sun-dark);
+  --deny-light: #B91C1C;
+  --deny-dark: #F87171;
 
   --bg: var(--bg-light);
   --panel: var(--panel-light);
@@ -58,8 +68,30 @@
   }
 }
 
-:root[data-theme="dark"] { color-scheme: dark; }
-:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--bg-dark);
+  --panel: var(--panel-dark);
+  --border: var(--border-dark);
+  --fg: var(--fg-dark);
+  --muted: var(--muted-dark);
+  --accent: var(--accent-dark);
+  --ok: var(--ok-dark);
+  --warn: var(--warn-dark);
+  --deny: var(--deny-dark);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: var(--bg-light);
+  --panel: var(--panel-light);
+  --border: var(--border-light);
+  --fg: var(--fg-light);
+  --muted: var(--muted-light);
+  --accent: var(--accent-light);
+  --ok: var(--ok-light);
+  --warn: var(--warn-light);
+  --deny: var(--deny-light);
+}
 
 * { box-sizing: border-box; }
 body {
@@ -156,6 +188,17 @@ tbody tr.clickable:hover { background: color-mix(in oklab, var(--accent) 10%, tr
 .b-warn, .b-force_ask { color: var(--warn); }
 .b-deny, .b-DEGRADED { color: var(--deny); }
 .b-SILENT { color: var(--muted); }
+.p-badge {
+  display: inline-block; padding-inline: 0.35rem; padding-block: 0.08rem;
+  border-radius: 4px; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em;
+  vertical-align: middle; margin-inline-end: 0.25rem;
+  border: 1px solid color-mix(in oklab, currentColor 38%, var(--border));
+  background: color-mix(in oklab, currentColor 14%, transparent);
+}
+.p-antigravity { color: #1F6FB2; color: light-dark(oklch(42% 0.17 245), oklch(78% 0.14 225)); }
+.p-claude { color: #B45309; color: light-dark(oklch(44% 0.16 45), oklch(79% 0.14 55)); }
+.p-codex { color: #15803D; color: light-dark(oklch(38% 0.14 155), oklch(77% 0.14 155)); }
+.p-agentplugins { color: #7E22CE; color: light-dark(oklch(42% 0.17 300), oklch(78% 0.14 300)); }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; }
 
 dialog {
@@ -192,6 +235,7 @@ dialog::backdrop {
 .wf-track { block-size: 8px; background: var(--bg); border-radius: 99px; overflow: clip; }
 .wf-bar { block-size: 100%; background: var(--accent); }
 .wf-bar.deny { background: var(--deny); }
+.wf-bar.warn, .wf-bar.force_ask { background: var(--warn); }
 .callout { background: color-mix(in oklab, var(--warn) 12%, var(--bg)); border-inline-start: 3px solid var(--warn); padding: 0.6rem 0.8rem; border-radius: 6px; margin-block: 0.65rem; font-size: 0.82rem; }
 
 @media (prefers-reduced-motion: reduce) {

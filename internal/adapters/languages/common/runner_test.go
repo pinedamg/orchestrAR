@@ -46,3 +46,54 @@ func TestHasAnyFileAndHasExtension(t *testing.T) {
 		t.Fatal("expected false for .md")
 	}
 }
+
+func TestResolveAstGrepArgs(t *testing.T) {
+	t.Run("finds sgconfig.yml in ancestor dir", func(t *testing.T) {
+		root := t.TempDir()
+		cfgPath := filepath.Join(root, "sgconfig.yml")
+		if err := os.WriteFile(cfgPath, []byte("ruleDirs: [rules]\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		sub := filepath.Join(root, "internal", "pkg")
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		args, workDir := resolveAstGrepArgs(filepath.Join(sub, "file.go"))
+		if workDir != root {
+			t.Fatalf("workDir = %q, want %q", workDir, root)
+		}
+		if len(args) != 3 || args[0] != "scan" || args[1] != "--config" || args[2] != cfgPath {
+			t.Fatalf("args = %v, want [scan --config %s]", args, cfgPath)
+		}
+	})
+
+	t.Run("finds .orchestrar/sgconfig.yml", func(t *testing.T) {
+		root := t.TempDir()
+		orchDir := filepath.Join(root, ".orchestrar")
+		if err := os.MkdirAll(orchDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cfgPath := filepath.Join(orchDir, "sgconfig.yml")
+		if err := os.WriteFile(cfgPath, []byte("ruleDirs: [rules]\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		args, workDir := resolveAstGrepArgs(filepath.Join(root, "main.go"))
+		if workDir != root {
+			t.Fatalf("workDir = %q, want %q", workDir, root)
+		}
+		if len(args) != 3 || args[0] != "scan" || args[1] != "--config" || args[2] != cfgPath {
+			t.Fatalf("args = %v, want [scan --config %s]", args, cfgPath)
+		}
+	})
+
+	t.Run("falls back to plain scan when absent", func(t *testing.T) {
+		root := t.TempDir()
+		args, workDir := resolveAstGrepArgs(filepath.Join(root, "main.go"))
+		if workDir != "" {
+			t.Fatalf("workDir = %q, want empty", workDir)
+		}
+		if len(args) != 1 || args[0] != "scan" {
+			t.Fatalf("args = %v, want [scan]", args)
+		}
+	})
+}

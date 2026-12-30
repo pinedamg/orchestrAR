@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -218,4 +219,71 @@ func TestHookPreFailClosedOnInvalidConfig(t *testing.T) {
 	if resp.Decision != "deny" || !strings.Contains(resp.Reason, "max_retries") {
 		t.Fatalf("expected fail-closed deny mentioning max_retries, got %+v", resp)
 	}
+}
+
+func TestFilterAndWatchMissingFlagValues(t *testing.T) {
+	cases := [][]string{
+		{"events", "--repo"},
+		{"events", "--provider"},
+		{"watch", "--repo"},
+		{"watch", "--provider"},
+	}
+	for _, args := range cases {
+		t.Run(strings.Join(args, "_"), func(t *testing.T) {
+			var out, errBuf bytes.Buffer
+			code := run(args, strings.NewReader(""), &out, &errBuf)
+			if code == 0 {
+				t.Fatalf("expected non-zero exit for %v", args)
+			}
+			if !strings.Contains(errBuf.String(), "requires a value") {
+				t.Fatalf("expected 'requires a value' for %v, got stderr=%q", args, errBuf.String())
+			}
+		})
+	}
+}
+
+func TestStopHookVerifierRunsInRepoRootNotProcessCWD(t *testing.T) {
+	repo := t.TempDir()
+	otherDir := t.TempDir()
+	dataDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, "internal", "core", "domain"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	toml := "version = 2\n[stop]\nenabled = true\nmax_retries = 2\n[architecture]\npreset = \"hexagonal\"\n[languages.go]\nenabled = false\n"
+	if err := os.WriteFile(filepath.Join(repo, "orchestrar.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	badGo := "package domain\n\nimport \"github.com/example/adapters/db\"\n\nvar _ = db.Open\n"
+	if err := os.WriteFile(filepath.Join(repo, "internal", "core", "domain", "bad.go"), []byte(badGo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Init git repo and stage/leave bad.go modified so CollectGitChanges finds it.
+	if err := initGitRepoForTest(repo); err != nil {
+		t.Fatal(err)
+	}
+	orig, _ := os.Getwd()
+	if err := os.Chdir(otherDir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	payload := `{"conversationId":"stop-cwd","cwd":"` + repo + `","terminationReason":"NO_TOOL_CALL"}`
+	var out, errBuf bytes.Buffer
+	code := run([]string{"--data-dir", dataDir, "hook", "--stop"}, strings.NewReader(payload), &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("expected exit 0, got %d (err=%s)", code, errBuf.String())
+	}
+	var resp antigravity.StopResponse
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+		t.Fatalf("invalid json %q: %v", out.String(), err)
+	}
+	if resp.Decision != "continue" || !strings.Contains(resp.Reason, "arch_layers") {
+		t.Fatalf("expected stop verifier to detect arch_layers in repoRoot, got %+v (stderr=%s)", resp, errBuf.String())
+	}
+}
+
+func initGitRepoForTest(dir string) error {
+	cmd := exec.Command("git", "init")
+	cmd.Dir = dir
+	return cmd.Run()
 }

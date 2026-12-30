@@ -56,43 +56,65 @@ func cmdTelemetry(args []string, dataDir string, stdout, stderr io.Writer) int {
 func parseFilterArgs(args []string) (app.EventFilter, bool, error) {
 	var f app.EventFilter
 	asJSON := false
+	nextVal := func(flag string, i *int) (string, error) {
+		if *i+1 >= len(args) {
+			return "", fmt.Errorf("flag %s requires a value", flag)
+		}
+		*i++
+		return args[*i], nil
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		var err error
 		switch {
 		case a == "--json":
 			asJSON = true
-		case a == "--repo" && i+1 < len(args):
-			f.Repo = args[i+1]
-			i++
+		case a == "--repo":
+			if f.Repo, err = nextVal("--repo", &i); err != nil {
+				return f, false, err
+			}
 		case strings.HasPrefix(a, "--repo="):
 			f.Repo = strings.TrimPrefix(a, "--repo=")
-		case a == "--folder" && i+1 < len(args):
-			f.Folder = args[i+1]
-			i++
+		case a == "--folder":
+			if f.Folder, err = nextVal("--folder", &i); err != nil {
+				return f, false, err
+			}
 		case strings.HasPrefix(a, "--folder="):
 			f.Folder = strings.TrimPrefix(a, "--folder=")
-		case a == "--session" && i+1 < len(args):
-			f.Session = args[i+1]
-			i++
+		case a == "--session":
+			if f.Session, err = nextVal("--session", &i); err != nil {
+				return f, false, err
+			}
 		case strings.HasPrefix(a, "--session="):
 			f.Session = strings.TrimPrefix(a, "--session=")
-		case a == "--decision" && i+1 < len(args):
-			f.Decision = args[i+1]
-			i++
+		case a == "--provider":
+			if f.Provider, err = nextVal("--provider", &i); err != nil {
+				return f, false, err
+			}
+		case strings.HasPrefix(a, "--provider="):
+			f.Provider = strings.TrimPrefix(a, "--provider=")
+		case a == "--decision":
+			if f.Decision, err = nextVal("--decision", &i); err != nil {
+				return f, false, err
+			}
 		case strings.HasPrefix(a, "--decision="):
 			f.Decision = strings.TrimPrefix(a, "--decision=")
-		case a == "--rule" && i+1 < len(args):
-			f.Rule = args[i+1]
-			i++
+		case a == "--rule":
+			if f.Rule, err = nextVal("--rule", &i); err != nil {
+				return f, false, err
+			}
 		case strings.HasPrefix(a, "--rule="):
 			f.Rule = strings.TrimPrefix(a, "--rule=")
-		case a == "--limit" && i+1 < len(args):
-			n, err := strconv.Atoi(args[i+1])
+		case a == "--limit":
+			raw, err := nextVal("--limit", &i)
+			if err != nil {
+				return f, false, err
+			}
+			n, err := strconv.Atoi(raw)
 			if err != nil || n < 0 {
-				return f, false, fmt.Errorf("invalid --limit %q", args[i+1])
+				return f, false, fmt.Errorf("invalid --limit %q", raw)
 			}
 			f.Limit = n
-			i++
 		case strings.HasPrefix(a, "--limit="):
 			raw := strings.TrimPrefix(a, "--limit=")
 			n, err := strconv.Atoi(raw)

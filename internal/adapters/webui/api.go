@@ -3,7 +3,6 @@ package webui
 import (
 	"fmt"
 	"net/url"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
 	"github.com/pinedamg/orchestrAR/internal/adapters/inspect"
+	"github.com/pinedamg/orchestrAR/internal/adapters/sessions"
 	"github.com/pinedamg/orchestrAR/internal/adapters/telemetry"
 	"github.com/pinedamg/orchestrAR/internal/core/app"
 	"github.com/pinedamg/orchestrAR/internal/core/ports"
@@ -18,12 +18,21 @@ import (
 
 const defaultEventLimit = 200
 
+// SessionFacet pairs a session ID with its human-readable label and provider.
+type SessionFacet struct {
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Provider string `json:"provider"`
+}
+
 // Facets lists all distinct filter choices across the full telemetry store.
 type Facets struct {
-	Repos    []string `json:"repos"`
-	Folders  []string `json:"folders"`
-	Sessions []string `json:"sessions"`
-	Rules    []string `json:"rules"`
+	Repos          []string       `json:"repos"`
+	Folders        []string       `json:"folders"`
+	Sessions       []string       `json:"sessions"`
+	SessionOptions []SessionFacet `json:"session_options"`
+	Providers      []string       `json:"providers"`
+	Rules          []string       `json:"rules"`
 }
 
 // EventDTO is the human-readable JSON representation of a telemetry entry for the web dashboard.
@@ -35,6 +44,9 @@ type EventDTO struct {
 	Folder         string              `json:"folder"`
 	ConversationID string              `json:"conversation_id"`
 	SessionShort   string              `json:"session_short"`
+	SessionTitle   string              `json:"session_title,omitempty"`
+	SessionLabel   string              `json:"session_label"`
+	Provider       string              `json:"provider"`
 	StepIdx        int                 `json:"step_idx"`
 	ToolCallID     string              `json:"tool_call_id,omitempty"`
 	Model          string              `json:"model,omitempty"`
@@ -74,6 +86,7 @@ func parseQueryFilter(q url.Values) (app.EventFilter, string, int) {
 		Repo:     strings.TrimSpace(q.Get("repo")),
 		Folder:   strings.TrimSpace(q.Get("folder")),
 		Session:  strings.TrimSpace(q.Get("session")),
+		Provider: strings.TrimSpace(q.Get("provider")),
 		Decision: strings.TrimSpace(q.Get("decision")),
 		Rule:     strings.TrimSpace(q.Get("rule")),
 	}, strings.ToLower(strings.TrimSpace(q.Get("q"))), limit
@@ -85,20 +98,31 @@ func BuildSnapshot(cwd, dataDir string, q url.Values) SnapshotResponse {
 	resolvedData := config.ResolvePluginDataDir(dataDir)
 	cfg, _, _ := config.Load(repoRoot)
 	rawEntries, _ := telemetry.ReadIncremental(resolvedData)
+	normalized := sessions.DefaultResolver().EnrichNormalized(rawEntries)
 
-	repoSet, folderSet, sessionSet, ruleSet := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
-	normalized := make([]ports.TelemetryEntry, 0, len(rawEntries))
-	for _, r := range rawEntries {
-		n := app.NormalizeEntry(r)
-		normalized = append(normalized, n)
-		if name := shortRepo(n.Repo); name != "-" {
+	repoSet, folderSet, sessionSet, ruleSet, providerSet := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	sessionMeta := map[string]SessionFacet{}
+	for _, n := range normalized {
+		if name := app.RepoLabel(n.Repo); name != "unknown" {
 			repoSet[name] = true
 		}
 		if n.Folder != "" {
 			folderSet[n.Folder] = true
 		}
+		if n.Provider != "" {
+			providerSet[n.Provider] = true
+		}
 		if n.ConversationID != "" {
 			sessionSet[n.ConversationID] = true
+			sf := sessionMeta[n.ConversationID]
+			sf.ID = n.ConversationID
+			if n.SessionTitle != "" || sf.Label == "" {
+				sf.Label = sessions.DisplayName(n.ConversationID, n.SessionTitle)
+			}
+			if n.Provider != "" && sf.Provider == "" {
+				sf.Provider = n.Provider
+			}
+			sessionMeta[n.ConversationID] = sf
 		}
 		for _, ev := range n.Evaluated {
 			if ev.Name != "" {
@@ -119,7 +143,7 @@ func BuildSnapshot(cwd, dataDir string, q url.Values) SnapshotResponse {
 	if searchQ != "" {
 		var searched []ports.TelemetryEntry
 		for _, e := range matched {
-			hay := strings.ToLower(fmt.Sprintf("%s %s %s %s %s %s %s", e.Repo, e.Folder, e.ConversationID, e.Target, e.Rule, e.Reason, e.Summary))
+			hay := strings.ToLower(fmt.Sprintf("%s %s %s %s %s %s %s %s %s", e.Repo, e.Folder, e.ConversationID, e.SessionTitle, e.Provider, e.Target, e.Rule, e.Reason, e.Summary))
 			if strings.Contains(hay, searchQ) {
 				searched = append(searched, e)
 			}
@@ -139,15 +163,23 @@ func BuildSnapshot(cwd, dataDir string, q url.Values) SnapshotResponse {
 		events = append(events, toEventDTO(matched[i]))
 	}
 
+	sessionIDs := sortedKeys(sessionSet)
+	sessionOpts := make([]SessionFacet, 0, len(sessionIDs))
+	for _, id := range sessionIDs {
+		sessionOpts = append(sessionOpts, sessionMeta[id])
+	}
+
 	return SnapshotResponse{
 		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
 		RepoRoot:    repoRoot,
 		Policy:      loadPolicyDTO(cfg, repoRoot, resolvedData),
 		Facets: Facets{
-			Repos:    sortedKeys(repoSet),
-			Folders:  sortedKeys(folderSet),
-			Sessions: sortedKeys(sessionSet),
-			Rules:    sortedKeys(ruleSet),
+			Repos:          sortedKeys(repoSet),
+			Folders:        sortedKeys(folderSet),
+			Sessions:       sessionIDs,
+			SessionOptions: sessionOpts,
+			Providers:      sortedKeys(providerSet),
+			Rules:          sortedKeys(ruleSet),
 		},
 		Efficacy: eff,
 		Series:   series,
@@ -171,10 +203,13 @@ func toEventDTO(e ports.TelemetryEntry) EventDTO {
 		TS:             e.TS,
 		ShortTS:        shortTS,
 		Repo:           e.Repo,
-		RepoShort:      shortRepo(e.Repo),
+		RepoShort:      app.RepoLabel(e.Repo),
 		Folder:         e.Folder,
 		ConversationID: e.ConversationID,
 		SessionShort:   sesShort,
+		SessionTitle:   e.SessionTitle,
+		SessionLabel:   sessions.DisplayName(e.ConversationID, e.SessionTitle),
+		Provider:       e.Provider,
 		StepIdx:        e.StepIdx,
 		ToolCallID:     e.ToolCallID,
 		Model:          e.Model,
@@ -199,11 +234,4 @@ func sortedKeys(set map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func shortRepo(repo string) string {
-	if strings.TrimSpace(repo) == "" {
-		return "-"
-	}
-	return filepath.Base(filepath.ToSlash(repo))
 }

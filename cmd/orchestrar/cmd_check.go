@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pinedamg/orchestrAR/internal/adapters/antigravity"
 	"github.com/pinedamg/orchestrAR/internal/adapters/config"
 	"github.com/pinedamg/orchestrAR/internal/adapters/harnesses"
+	"github.com/pinedamg/orchestrAR/internal/adapters/hookio"
 	"github.com/pinedamg/orchestrAR/internal/core/domain"
 )
 
@@ -22,13 +22,17 @@ func cmdCheck(args []string, dataDir string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "getwd: %v\n", err)
 		return 1
 	}
-	cfg, _, err := config.Load(cwd)
+	return runCheckInDir(cwd, args, dataDir, stdout, stderr)
+}
+
+func runCheckInDir(dir string, args []string, dataDir string, stdout, stderr io.Writer) int {
+	cfg, _, err := config.Load(dir)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "config: %v\n", err)
 		return 1
 	}
 	dispatcher, langs := buildDispatcher(cfg, dataDir)
-	files, err := collectCheckFiles(cwd, args, cfg.Limits.IgnorePaths)
+	files, err := collectCheckFiles(dir, args, cfg.Limits.IgnorePaths)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "collect files: %v\n", err)
 		return 1
@@ -43,8 +47,8 @@ func cmdCheck(args []string, dataDir string, stdout, stderr io.Writer) int {
 			continue
 		}
 		content := string(data)
-		lines := antigravity.CountLines(content)
-		rel, relErr := filepath.Rel(cwd, f)
+		lines := hookio.CountLines(content)
+		rel, relErr := filepath.Rel(dir, f)
 		if relErr != nil {
 			rel = f
 		}
@@ -52,7 +56,7 @@ func cmdCheck(args []string, dataDir string, stdout, stderr io.Writer) int {
 			ProtocolVersion: domain.ProtocolVersion,
 			Kind:            domain.EventCheck,
 			Mode:            domain.ModeCheck,
-			CWD:             cwd,
+			CWD:             dir,
 			VirtualFile: &domain.VirtualFile{
 				Path:             rel,
 				Exists:           true,
@@ -71,8 +75,8 @@ func cmdCheck(args []string, dataDir string, stdout, stderr io.Writer) int {
 	}
 
 	for _, lang := range langs {
-		if lang.Detect(cwd) {
-			d := lang.ArchCheck(ctx, cwd)
+		if lang.Detect(dir) {
+			d := lang.ArchCheck(ctx, dir)
 			if d.Kind == domain.DecisionDeny {
 				failed++
 				_, _ = fmt.Fprintf(stderr, "DENY [%s]: %s\n", d.Rule, d.Reason)
@@ -80,7 +84,7 @@ func cmdCheck(args []string, dataDir string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	recordCheckSummaryTelemetry(cfg, dataDir, cwd, len(files), failed, time.Since(start))
+	recordCheckSummaryTelemetry(cfg, dataDir, dir, len(files), failed, time.Since(start))
 	if failed > 0 {
 		_, _ = fmt.Fprintf(stdout, "orchestrar check: FAILED (%d violation(s) across %d file(s))\n", failed, len(files))
 		return 1

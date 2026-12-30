@@ -188,7 +188,7 @@ func evalDangerousCall(cmdName string, rest, expanded []string, joined string, c
 	if cmdName == "chmod" && hasFlag(expanded, "-R") && hasToken(rest, "777") && hasToken(rest, "/") {
 		return domain.DenyWithRemediation(ShellSafetyRule, "recursive chmod 777 on root path is blocked", "apply minimal scoped permissions to the specific target directory")
 	}
-	if (cmdName == "python" || cmdName == "python3") && hasToken(rest, "-m") && hasToken(rest, "http.server") {
+	if cfg.BlockForegroundDevServers && !isDaemon && (cmdName == "python" || cmdName == "python3") && hasToken(rest, "-m") && hasToken(rest, "http.server") {
 		return domain.DenyWithRemediation(ShellSafetyRule, "python http.server in foreground is blocked", "use IsDaemon=true or stop the server immediately after verification")
 	}
 	lowJoined := strings.ToLower(joined)

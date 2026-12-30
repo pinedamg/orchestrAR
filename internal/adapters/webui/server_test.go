@@ -30,6 +30,8 @@ func seedWebUITestData(t *testing.T) (repo, dataDir string) {
 			Repo:           "/work/orchestrAR",
 			Folder:         "internal/core/app",
 			ConversationID: "conv-1111",
+			SessionTitle:   "Refactor Dispatcher",
+			Provider:       "claude",
 			StepIdx:        1,
 			ToolCallID:     "tc-1",
 			Model:          "gemini-test",
@@ -51,6 +53,7 @@ func seedWebUITestData(t *testing.T) (repo, dataDir string) {
 			Repo:           "/work/orchestrAR",
 			Folder:         "cmd/orchestrar",
 			ConversationID: "conv-2222",
+			Provider:       "antigravity",
 			StepIdx:        2,
 			Target:         "git push origin main",
 			Rule:           "shell_safety",
@@ -66,6 +69,7 @@ func seedWebUITestData(t *testing.T) (repo, dataDir string) {
 			Repo:           "/work/concierge",
 			Folder:         "src/bot",
 			ConversationID: "conv-3333",
+			Provider:       "codex",
 			StepIdx:        3,
 			Target:         "src/bot/handler.ts",
 			Decision:       domain.DecisionWarn,
@@ -145,6 +149,35 @@ func TestWebUIServesAssetsAndFilteredSnapshot(t *testing.T) {
 	}
 	if len(snap.Series) == 0 {
 		t.Fatal("expected time-series buckets populated")
+	}
+
+	// Provider filtering, facets.providers, session_options, session_label, by_provider.
+	rp, err := http.Get(srv.URL + "/api/snapshot?provider=claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rp.Body.Close() }()
+	var psnap SnapshotResponse
+	if err := json.NewDecoder(rp.Body).Decode(&psnap); err != nil {
+		t.Fatalf("decode provider snapshot: %v", err)
+	}
+	if len(psnap.Events) != 1 || psnap.Events[0].Provider != "claude" || psnap.Events[0].SessionLabel != "Refactor Dispatcher" {
+		t.Fatalf("unexpected provider-filtered events: %+v", psnap.Events)
+	}
+	if len(psnap.Facets.Providers) < 3 || len(psnap.Facets.SessionOptions) < 3 {
+		t.Fatalf("expected providers and session_options facets populated, got %+v", psnap.Facets)
+	}
+	foundLabel := false
+	for _, opt := range psnap.Facets.SessionOptions {
+		if opt.ID == "conv-1111" && opt.Label == "Refactor Dispatcher" && opt.Provider == "claude" {
+			foundLabel = true
+		}
+	}
+	if !foundLabel {
+		t.Fatalf("missing expected SessionOption label in %+v", psnap.Facets.SessionOptions)
+	}
+	if len(psnap.Efficacy.ByProvider) != 1 || psnap.Efficacy.ByProvider[0].Key != "claude" {
+		t.Fatalf("expected efficacy.by_provider for claude, got %+v", psnap.Efficacy.ByProvider)
 	}
 }
 

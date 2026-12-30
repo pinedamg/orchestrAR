@@ -97,6 +97,8 @@ func buildTelemetryEntry(ev domain.Event, merged domain.Decision, evals []ports.
 		Repo:           repo,
 		Folder:         folder,
 		ConversationID: ev.ConversationID,
+		SessionTitle:   ev.SessionTitle,
+		Provider:       ev.Provider,
 		StepIdx:        ev.StepIdx,
 		ToolCallID:     ev.ToolCallID,
 		Model:          ev.ModelName,
