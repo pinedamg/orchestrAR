@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('color-scheme') ?? 'light dark';
+    } catch {}
+  </script>
+  <title>orchestrAR v2 — Zero-Token Deterministic Guardrails for AI Coding CLIs</title>
+  <meta name="description" content="Single static Go binary (<0.5ms p50, $0 extra LLM tokens) enforcing AST shell safety, anti-cheat locks, hexagonal boundaries, and TDD RED-Lock across Antigravity, Claude Code, and Codex CLI.">
+  <meta property="og:title" content="orchestrAR v2 — Deterministic Guardrails for AI Coding CLIs">
+  <meta property="og:description" content="Zero-token pre-write AST safety, anti-cheat locks, hexagonal boundaries, and TDD RED-Lock for Antigravity, Claude Code, and Codex CLI.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/dashboard-overview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#0B1320">
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="alternate" type="text/plain" href="llms.txt" title="LLM Overview">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/landing.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "orchestrAR v2",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Linux, macOS, Windows",
+    "license": "https://opensource.org/licenses/MIT",
+    "description": "Deterministic zero-token guardrails for Google Antigravity CLI, Claude Code, and OpenAI Codex CLI."
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="scroll-progress" aria-hidden="true"></div>
+  <div class="ar-stripe" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.svg" alt="" width="32" height="32">
+        <span>orchestr<span class="brand-ar">AR</span> <span class="brand-sun" aria-hidden="true">&#9728;</span></span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#simulator" data-i18n="nav.simulator">Simulator</a>
+        <a href="#harnesses" data-i18n="nav.harnesses">Harnesses</a>
+        <a href="#multi-cli" data-i18n="nav.cli">Multi-CLI</a>
+        <a href="docs.html" data-i18n="nav.docs">Docs &amp; Wiki</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="icon-btn" data-lang-toggle aria-label="Toggle language">
+          <span data-lang-label>ES</span>
+        </button>
+        <button type="button" class="icon-btn" data-theme-toggle aria-label="Toggle theme">
+          <span class="theme-icon-dark" aria-hidden="true">&#9728;</span>
+          <span class="theme-icon-light" aria-hidden="true">&#9790;</span>
+        </button>
+        <button type="button" class="btn btn-sun btn-sm" command="show-modal" commandfor="support-dialog" data-i18n="nav.support">Support</button>
+        <a class="icon-btn" data-config-href="repo" href="https://github.com/pinedamg/orchestrAR" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="hero-badges">
+          <span class="pill pill-sky" data-i18n="hero.badge.tokens">0 LLM tokens on hot path</span>
+          <span class="pill pill-sun" data-i18n="hero.badge.version">v2.0.0 · MIT</span>
+        </div>
+
+        <h1>
+          <span data-i18n="hero.title.a">AI agents move fast.</span><br>
+          <span data-i18n="hero.title.b">Guardrails should be</span>
+          <span class="accent-sky" data-i18n="hero.title.c">faster &amp; deterministic.</span>
+        </h1>
+
+        <p class="hero-sub" data-i18n="hero.sub">
+          Single static Go binary protecting Google Antigravity CLI, Claude Code, and OpenAI Codex CLI with pre-write AST safety, anti-cheat locks, hexagonal boundaries, and TDD RED-Lock.
+        </p>
+
+        <div class="hero-ctas">
+          <a class="btn btn-primary" href="#simulator" data-i18n="hero.cta.sim">Try Live Simulator</a>
+          <a class="btn btn-ghost" href="docs.html" data-i18n="hero.cta.docs">Explore Docs &amp; Wiki</a>
+          <button type="button" class="btn btn-sun" command="show-modal" commandfor="support-dialog" data-i18n="hero.cta.coffee">Buy Me a Coffee</button>
+        </div>
+
+        <div class="hero-install copyable">
+          <span class="copy">
+            <button type="button" class="copy-button" command="--copy" commandfor="install-cmd" aria-label="Copy install command">Copy</button>
+            <span class="tip" role="status"></span>
+          </span>
+          <pre><code id="install-cmd">curl -fsSL https://raw.githubusercontent.com/pinedamg/orchestrAR/main/install.sh | sh</code></pre>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi-card">
+            <strong>&lt; 0.5ms</strong>
+            <span data-i18n="kpi.latency">Hot path latency (p50)</span>
+          </div>
+          <div class="kpi-card sun">
+            <strong>$0 / 0</strong>
+            <span data-i18n="kpi.tokens">Extra LLM tokens on pass</span>
+          </div>
+          <div class="kpi-card">
+            <strong>4 langs</strong>
+            <span data-i18n="kpi.langs">Go · Python · Ruby · TS/JS</span>
+          </div>
+          <div class="kpi-card">
+            <strong>3+ CLIs</strong>
+            <span data-i18n="kpi.clis">Antigravity · Claude · Codex</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="simulator" class="section">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow" data-i18n="sim.eyebrow">Interactive Sandbox</span>
+          <h2 data-i18n="sim.title">See real hook contracts before installing</h2>
+          <p data-i18n="sim.sub">Pick an AI CLI host and a realistic scenario — or type any shell command — to inspect exact stdin/stdout/stderr and exit codes.</p>
+        </div>
+
+        <div id="guardrail-sim" class="sim-shell reveal">
+          <div class="sim-bar">
+            <div class="sim-tabs" role="tablist" aria-label="AI CLI host">
+              <button type="button" role="tab" class="tab-btn" data-sim-host="antigravity" aria-selected="true">Antigravity CLI</button>
+              <button type="button" role="tab" class="tab-btn" data-sim-host="claude" aria-selected="false">Claude Code</button>
+              <button type="button" role="tab" class="tab-btn" data-sim-host="codex" aria-selected="false">Codex / Agent Plugins 1.1.0</button>
+            </div>
+            <span class="pill pill-allow" data-sim-badge>DENY · exit 0 (stdout)</span>
+          </div>
+
+          <div class="sim-controls">
+            <div class="sim-presets" data-sim-presets></div>
+            <div class="sim-custom">
+              <input id="sim-custom-cmd" name="command" aria-label="Custom shell command" type="text" data-sim-custom-input data-i18n-placeholder="sim.custom.placeholder" placeholder="Try a command: sudo apt install jq, git commit --no-verify, rm -rf /...">
+              <button type="button" class="btn btn-primary btn-sm" data-sim-custom-btn data-i18n="sim.custom.run">Evaluate</button>
+            </div>
+          </div>
+
+          <div class="sim-grid">
+            <div class="sim-pane">
+              <div class="sim-pane-head">
+                <span data-i18n="sim.pane.in">Incoming hook payload (stdin)</span>
+              </div>
+              <pre data-sim-input></pre>
+            </div>
+            <div class="sim-pane">
+              <div class="sim-pane-head">
+                <span data-i18n="sim.pane.out">orchestrAR response</span>
+                <span data-sim-meta>0.19ms · $0 tokens</span>
+              </div>
+              <pre data-sim-output></pre>
+            </div>
+          </div>
+
+          <div class="sim-note">
+            <span data-sim-note></span>
+            <a href="docs.html#cross-cli">docs.html#cross-cli &rarr;</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow" data-i18n="layers.eyebrow">Defense in Depth</span>
+          <h2 data-i18n="layers.title">Three layers, zero blind spots</h2>
+          <p data-i18n="layers.sub">Hooks keep the agent honest in real time, Stop verifies before closing, and local git/CI enforces fail-closed truth.</p>
+        </div>
+
+        <div class="layers-grid">
+          <article class="card reveal">
+            <span class="pill pill-sky">01 · Hook</span>
+            <h3 data-i18n="l1.title">PreToolUse (In-Memory)</h3>
+            <p data-i18n="l1.desc">Evaluates virtual files and shell ASTs before disk writes or command execution. Silence on pass means $0 context overhead.</p>
+          </article>
+          <article class="card reveal">
+            <span class="pill pill-sun">02 · Stop</span>
+            <h3 data-i18n="l2.title">Adaptive Stop Gate</h3>
+            <p data-i18n="l2.desc">Runs light package tests or medium full checks before termination, capped by max_retries to prevent infinite loops.</p>
+          </article>
+          <article class="card reveal">
+            <span class="pill pill-allow">03 · CI / Git</span>
+            <h3 data-i18n="l3.title">Fail-Closed Backstop</h3>
+            <p data-i18n="l3.desc">Runs orchestrar check in lefthook and CI using stateless harnesses so nothing bypasses governance.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="harnesses" class="section">
+      <div class="container bento-wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow" data-i18n="bento.eyebrow">Built-In Guardrails</span>
+          <h2 data-i18n="bento.title">Deterministic harnesses + Go AST rules</h2>
+          <p data-i18n="bento.sub">Configurable globally or per-repo via orchestrar.toml and the Bubble Tea v2 setup wizard.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="card wide reveal">
+            <span class="pill pill-deny">P0 · Fail-Closed</span>
+            <h3 data-i18n="h.shell.t">AST Shell Safety</h3>
+            <p data-i18n="h.shell.d">Parses Bash/POSIX via mvdan.cc/sh/v3. Blocks --no-verify, foreground dev servers, sudo without -A, and self-unlocks; gates deploys with force_ask.</p>
+          </article>
+          <article class="card reveal">
+            <span class="pill pill-warn">P0 · Lease</span>
+            <h3 data-i18n="h.ac.t">Anti-Cheat Guard &amp; Timed Lease</h3>
+            <p data-i18n="h.ac.d">Locks orchestrar.toml, hooks.json, lefthook.yml, and workflows behind human-only orchestrar unlock --ttl 15m. Blocks skips and net assertion drops.</p>
+          </article>
+          <article class="card reveal">
+            <span class="pill pill-sky">Stateful</span>
+            <h3 data-i18n="h.tdd.t">TDD RED-Lock</h3>
+            <p data-i18n="h.tdd.d">Tracks verified failing tests via PostToolUse and blocks production edits until a real RED failure exists.</p>
+          </article>
+          <article class="card reveal">
+            <span class="pill pill-sky">4 Languages</span>
+            <h3 data-i18n="h.arch.t">Hexagonal / Clean Boundaries</h3>
+            <p data-i18n="h.arch.d">Blocks forbidden cross-layer imports across Go, Python, Ruby, and TypeScript/JS plus enforces 300/450 line budgets.</p>
+          </article>
+          <article class="card reveal">
+            <span class="pill pill-allow">New in v2</span>
+            <h3 data-i18n="h.ast.t">Zero-Dependency Go AST Rules</h3>
+            <p data-i18n="h.ast.d">Catches git status --porcelain TrimSpace bugs, ANSI fmt.Sprintf padding issues, and blocking I/O under held mutexes in &lt; 1ms.</p>
+          </article>
+          <article class="card wide reveal">
+            <span class="pill pill-sun">Extensible</span>
+            <h3 data-i18n="h.ext.t">External Protocol v1 &amp; ast-grep</h3>
+            <p data-i18n="h.ext.d">Extend in Python, Bash, Rust, or any language via JSON stdin/stdout, plus automatic sgconfig.yml discovery.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="multi-cli" class="section">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow" data-i18n="cli.eyebrow">Cross-CLI by Design</span>
+          <h2 data-i18n="cli.title">One core, any AI coding CLI</h2>
+          <p data-i18n="cli.sub">Thin host adapters translate native payloads into domain.Event while preserving hexagonal isolation.</p>
+        </div>
+
+        <div class="table-wrap reveal">
+          <table class="compat">
+            <thead>
+              <tr>
+                <th data-i18n="cli.th.host">CLI Host</th>
+                <th data-i18n="cli.th.format">Format Flag</th>
+                <th data-i18n="cli.th.deny">Deny Contract</th>
+                <th data-i18n="cli.th.ask">Ask / Fail-Safe</th>
+                <th data-i18n="cli.th.loop">Stop Loop Guard</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Google Antigravity CLI</strong></td>
+                <td><code>--format antigravity</code></td>
+                <td><code>exit 0</code> + JSON <code>decision:"deny"</code></td>
+                <td>Native <code>force_ask</code></td>
+                <td>Counter + <code>max_retries</code></td>
+              </tr>
+              <tr>
+                <td><strong>Claude Code</strong></td>
+                <td><code>--format claude</code></td>
+                <td><code>exit 2</code> + <code>stderr</code> (never exit 1)</td>
+                <td><code>hookSpecificOutput.permissionDecision:"ask"</code></td>
+                <td><code>stop_hook_active</code></td>
+              </tr>
+              <tr>
+                <td><strong>Codex CLI / Agent Plugins 1.1.0</strong></td>
+                <td><code>--format agentplugins</code></td>
+                <td><code>exit 0</code> + JSON <code>decision:"deny"</code></td>
+                <td>Safe degrade <code>force_ask &rarr; deny</code></td>
+                <td><code>continuation_active</code></td>
+              </tr>
+              <tr>
+                <td><strong>Any Future AI CLI</strong></td>
+                <td><code>internal/adapters/&lt;cli&gt;/</code></td>
+                <td>Translate to <code>domain.Event</code></td>
+                <td>Reuse <code>hookio</code> + <code>hostdetect</code></td>
+                <td><a href="docs.html#cross-cli">Adapter guide &rarr;</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow" data-i18n="obs.eyebrow">Observability</span>
+          <h2 data-i18n="obs.title">See every gate, latency &amp; session title</h2>
+          <p data-i18n="obs.sub">Live Bubble Tea v2 TUI and embedded SSE dashboard with human-readable session titles and risk tiers.</p>
+        </div>
+
+        <div class="showcase-tabs" role="tablist" aria-label="Observability views">
+          <button type="button" role="tab" class="tab-btn" aria-selected="true" data-showcase-tab data-src="assets/dashboard-overview.png" data-alt="orchestrAR Live Web Dashboard" data-cap="orchestrar ui — Real-time SSE KPIs, throughput &amp; latency charts, provider badges &amp; session titles." data-i18n="obs.tab.overview">Web Dashboard (SSE)</button>
+          <button type="button" role="tab" class="tab-btn" aria-selected="false" data-showcase-tab data-src="assets/dashboard-efficacy.png" data-alt="orchestrAR Efficacy and Risk Tiers" data-cap="orchestrar efficacy — Guardrail liveness, P0/P1/P2 risk tiers &amp; recovery metrics." data-i18n="obs.tab.efficacy">Efficacy &amp; Risk Tiers</button>
+          <button type="button" role="tab" class="tab-btn" aria-selected="false" data-showcase-tab data-src="assets/tui-watch.png" data-alt="orchestrAR Bubble Tea v2 Terminal TUI" data-cap="orchestrar watch — Live Bubble Tea v2 terminal feed with Argentine Flag palette." data-i18n="obs.tab.tui">Terminal TUI (watch)</button>
+        </div>
+
+        <div class="showcase-frame reveal">
+          <img data-showcase-img src="assets/dashboard-overview.png" alt="orchestrAR Live Web Dashboard" loading="lazy" decoding="async" width="1280" height="720">
+          <div class="showcase-caption">
+            <span data-showcase-caption>orchestrar ui — Real-time SSE KPIs, throughput &amp; latency charts, provider badges &amp; session titles.</span>
+            <span><code>orchestrar ui</code> · <code>orchestrar watch</code></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="contribute" class="section">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow" data-i18n="cta.eyebrow">Community &amp; Open Source</span>
+          <h2 data-i18n="cta.title">Build the open safety layer for AI CLIs</h2>
+          <p data-i18n="cta.sub">Contribute new harnesses, language adapters, or host adapters — or fuel the project with a coffee.</p>
+        </div>
+
+        <div class="cta-grid">
+          <article class="card reveal">
+            <h3 data-i18n="cta.contrib.t">Contribute &amp; Grow</h3>
+            <p data-i18n="cta.contrib.d">Every Go file stays under 300 lines. Pick a harness from the roadmap, add a Python/Bash example, or submit a host adapter PR.</p>
+            <div class="btn-row">
+              <a class="btn btn-primary btn-sm" href="docs.html#contribute-harness" data-i18n="cta.contrib.b1">Read Contributor Wiki</a>
+              <a class="btn btn-ghost btn-sm" data-config-href="good-first" href="https://github.com/pinedamg/orchestrAR/issues" rel="noopener" data-i18n="cta.contrib.b2">Good First Issues</a>
+            </div>
+          </article>
+
+          <article class="card support-banner reveal">
+            <h3 data-i18n="cta.support.t">Fuel Open Development</h3>
+            <p data-i18n="cta.support.d">orchestrAR is MIT-licensed and maintained independently. If it saves you debugging hours or LLM tokens, consider supporting.</p>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sun btn-sm" command="show-modal" commandfor="support-dialog" data-i18n="cta.support.b1">Support Options</button>
+              <a class="btn btn-ghost btn-sm" data-config-href="bmc" href="https://buymeacoffee.com/pinedamg" rel="noopener">Buy Me a Coffee</a>
+              <a class="btn btn-ghost btn-sm" data-config-href="cafecito" href="https://cafecito.app/pinedamg" rel="noopener">Cafecito</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section deferred-section">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow" data-i18n="faq.eyebrow">FAQ</span>
+          <h2 data-i18n="faq.title">Frequently asked questions</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" name="faq" open>
+            <summary data-i18n="faq.q1">Does orchestrAR burn extra LLM tokens on every edit?</summary>
+            <div class="faq-body" data-i18n="faq.a1">No. All built-in harnesses run in pure Go in &lt;0.5ms. When a check passes, nothing is injected into context ($0 tokens). On failure, a terse 1-line remediation prompt lets the AI self-correct immediately.</div>
+          </details>
+          <details class="faq-item" name="faq">
+            <summary data-i18n="faq.q2">Does it work if I use Claude Code or Codex CLI instead of Antigravity?</summary>
+            <div class="faq-body" data-i18n="faq.a2">Yes. Run orchestrar install for auto-discovery across Antigravity, Claude Code, and Codex CLI / Agent Plugins 1.1.0 with atomic, non-destructive JSON merging.</div>
+          </details>
+          <details class="faq-item" name="faq">
+            <summary data-i18n="faq.q3">Can I write my own harness without knowing Go?</summary>
+            <div class="faq-body" data-i18n="faq.a3">Yes. Harness Protocol v1 runs any executable that reads Event JSON from stdin and writes Decision JSON to stdout. Declare it in orchestrar.toml under [[harnesses.external]].</div>
+          </details>
+          <details class="faq-item" name="faq">
+            <summary data-i18n="faq.q4">Will uninstalling break my existing CLI hooks?</summary>
+            <div class="faq-body" data-i18n="faq.a4">No. orchestrar uninstall removes only orchestrAR-managed entries while preserving your personal hooks and keeping backup copies intact.</div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="support-dialog" class="modal" closedby="any" aria-labelledby="support-dialog-title">
+    <div class="modal-body">
+      <div class="modal-head">
+        <h2 id="support-dialog-title" data-i18n="modal.support.t">Support orchestrAR</h2>
+        <button type="button" class="icon-btn" command="close" commandfor="support-dialog" data-i18n="modal.close">Close</button>
+      </div>
+      <p style="color:var(--muted);font-size:var(--text-sm)" data-i18n="modal.support.d">Choose your preferred way to support independent, MIT-licensed open-source tooling.</p>
+      <div class="support-grid">
+        <a class="support-option" data-config-href="sponsors" href="https://github.com/sponsors/pinedamg" rel="noopener">
+          <div><strong>GitHub Sponsors</strong><span>@pinedamg · Monthly or one-time</span></div>
+          <span>&rarr;</span>
+        </a>
+        <a class="support-option" data-config-href="bmc" href="https://buymeacoffee.com/pinedamg" rel="noopener">
+          <div><strong>Buy Me a Coffee</strong><span>Global one-time support</span></div>
+          <span>&rarr;</span>
+        </a>
+        <a class="support-option" data-config-href="cafecito" href="https://cafecito.app/pinedamg" rel="noopener">
+          <div><strong>Cafecito (Argentina)</strong><span>Mercado Pago / pesos</span></div>
+          <span>&rarr;</span>
+        </a>
+      </div>
+    </div>
+  </dialog>
+
+  <footer class="site-footer">
+    <div class="ar-stripe" aria-hidden="true"></div>
+    <div class="container footer-inner">
+      <p data-i18n="footer.note">MIT License · Built in Argentina with Celeste, Blanco y Sol de Mayo.</p>
+      <div class="footer-links">
+        <a href="docs.html">Docs &amp; Wiki</a>
+        <a href="llms.txt">llms.txt</a>
+        <a data-config-href="repo" href="https://github.com/pinedamg/orchestrAR" rel="noopener">GitHub</a>
+        <a data-config-href="releases" href="https://github.com/pinedamg/orchestrAR/releases" rel="noopener">Releases</a>
+        <a data-config-href="license" href="https://github.com/pinedamg/orchestrAR/blob/main/LICENSE" rel="noopener">MIT License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { LANDING_I18N } from './js/i18n-landing.js';
+    import { bootSite } from './js/app.js';
+    import { initSimulator } from './js/simulator.js';
+    bootSite({ dict: LANDING_I18N, onReady: initSimulator });
+  </script>
+</body>
+</html>

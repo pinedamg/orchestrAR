@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('color-scheme') ?? 'light dark';
+    } catch {}
+  </script>
+  <title>Docs &amp; Wiki — orchestrAR v2</title>
+  <meta name="description" content="Complete wiki on zero-token deterministic guardrails, Harness Protocol v1, Go AST rules, hexagonal architecture, and multi-CLI adapters.">
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#wiki-main">Skip to docs</a>
+  <div id="scroll-progress" aria-hidden="true"></div>
+  <div class="ar-stripe" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.svg" alt="" width="32" height="32">
+        <span>orchestr<span class="brand-ar">AR</span> <span class="brand-sun" aria-hidden="true">&#9728;</span></span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="index.html" data-i18n="nav.home">Home</a>
+        <a href="docs.html" aria-current="page" data-i18n="nav.docs">Docs &amp; Wiki</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" data-lang-toggle aria-label="Toggle language">
+          <span data-lang-label>ES</span>
+        </button>
+        <button type="button" class="icon-btn" data-theme-toggle aria-label="Toggle theme">
+          <span class="theme-icon-dark" aria-hidden="true">&#9728;</span>
+          <span class="theme-icon-light" aria-hidden="true">&#9790;</span>
+        </button>
+        <button type="button" class="btn btn-sun btn-sm" command="show-modal" commandfor="support-dialog" data-i18n="nav.support">Support</button>
+        <a class="icon-btn" data-config-href="repo" href="https://github.com/pinedamg/orchestrAR" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="container docs-shell">
+    <aside class="docs-sidebar" aria-label="Wiki navigation">
+      <div class="search-box">
+        <input id="wiki-search" type="search" data-i18n-placeholder="docs.search.placeholder" placeholder="Search wiki sections...">
+        <kbd>/</kbd>
+      </div>
+      <div class="search-meta" id="wiki-search-count">9 sections</div>
+      <ul class="toc-list">
+        <li><a href="#zero-token" data-i18n="docs.toc.zero">Zero-Token Determinism</a></li>
+        <li><a href="#quickstart" data-i18n="docs.toc.quick">Quickstart &amp; Config</a></li>
+        <li><a href="#architecture" data-i18n="docs.toc.arch">Hexagonal Architecture</a></li>
+        <li><a href="#harnesses" data-i18n="docs.toc.harnesses">Built-In &amp; Go AST Rules</a></li>
+        <li><a href="#external-harnesses" data-i18n="docs.toc.ext">External Harness v1</a></li>
+        <li><a href="#contribute-harness" data-i18n="docs.toc.contrib">Add a Go Harness</a></li>
+        <li><a href="#cross-cli" data-i18n="docs.toc.cli">Any-CLI Adapter Guide</a></li>
+        <li><a href="#observability" data-i18n="docs.toc.obs">Observability</a></li>
+        <li><a href="#roadmap-contribute" data-i18n="docs.toc.roadmap">Roadmap &amp; PR Guide</a></li>
+      </ul>
+    </aside>
+
+    <main id="wiki-main" class="docs-main">
+      <section class="docs-hero">
+        <span class="pill pill-sky" data-i18n="docs.hero.eyebrow">Documentation &amp; Wiki</span>
+        <h1 data-i18n="docs.hero.title">Deterministic governance, explained simply</h1>
+        <p data-i18n="docs.hero.sub">Learn how orchestrAR enforces zero-token guardrails across AI coding CLIs — and how to contribute new harnesses, rules, or host adapters.</p>
+      </section>
+
+      <article id="zero-token" class="doc-section">
+        <h2><span data-i18n="s1.t">How Zero-Token Determinism Works</span> <a class="anchor" href="#zero-token">#</a></h2>
+        <p data-i18n="s1.p">Prompt-based rules burn context every turn and still drift. orchestrAR runs pure Go checks in memory on the prospective file before it hits disk. Passing checks output nothing ($0 extra tokens); failures return a crisp 1-line remediation prompt so the AI fixes itself immediately.</p>
+        <div class="callout callout-tip" data-i18n="s1.callout">Latency budget: hot-path checks target &lt;0.5ms p50 with CGO_ENABLED=0 and zero resident daemons or SQLite locks.</div>
+        <div class="flow-strip">
+          <div class="flow-step"><strong>1. Tool Call</strong>AI proposes Edit / Bash</div>
+          <div class="flow-step"><strong>2. VirtualFile</strong>Evaluated in RAM before disk</div>
+          <div class="flow-step"><strong>3. Precedence</strong>deny &gt; force_ask &gt; warn &gt; allow</div>
+          <div class="flow-step"><strong>4. Silence / Fix</strong>0 tokens on pass; 1-line fix on deny</div>
+        </div>
+      </article>
+
+      <article id="quickstart" class="doc-section">
+        <h2><span data-i18n="s2.t">Quickstart, Wizard &amp; Config Scopes</span> <a class="anchor" href="#quickstart">#</a></h2>
+        <p data-i18n="s2.p">Run the interactive Bubble Tea v2 wizard (orchestrar install) to auto-detect Antigravity, Claude Code, and Codex CLI, pick harnesses, and choose profiles (default, min, medium, max, custom).</p>
+        <div class="callout callout-warn" data-i18n="s2.callout">Global config lives in ~/.config/orchestrar/orchestrar.toml. Drop ./orchestrar.toml in any repo root to override locally.</div>
+        <div class="copyable">
+          <span class="copy"><button type="button" class="copy-button" command="--copy" commandfor="doc-quick-cmd" aria-label="Copy quickstart commands">Copy</button><span class="tip" role="status"></span></span>
+          <pre><code id="doc-quick-cmd">curl -fsSL https://raw.githubusercontent.com/pinedamg/orchestrAR/main/install.sh | sh
+orchestrar install                    # Interactive multi-host wizard
+orchestrar install --host all         # Non-interactive (antigravity|claude|codex|all)
+orchestrar configure                  # Guided 1/8 -> 8/8 harness configurator
+orchestrar health                     # Verify hosts, tools &amp; plugin validation
+orchestrar uninstall --host claude    # Removes only orchestrAR-managed entries</code></pre>
+        </div>
+      </article>
+
+      <article id="architecture" class="doc-section">
+        <h2><span data-i18n="s3.t">Hexagonal Architecture &amp; Boundaries</span> <a class="anchor" href="#architecture">#</a></h2>
+        <p data-i18n="s3.p">The core never imports adapters. Every Go file stays under 300 lines, keeping reviews fast and binaries small.</p>
+        <ul>
+          <li><code>internal/core/domain/</code> — Pure types, events, decision precedence, remediation.</li>
+          <li><code>internal/core/ports/</code> — Minimal interfaces (<code>Harness</code>, <code>LanguageAdapter</code>, <code>EventSink</code>, <code>StateStore</code>).</li>
+          <li><code>internal/core/app/</code> — Dispatcher aggregating harnesses, adapters, and telemetry.</li>
+          <li><code>internal/adapters/</code> — Host adapters (<code>antigravity</code>, <code>claudecode</code>, <code>agentplugins</code>), <code>hookio</code>, <code>hostdetect</code>, <code>installer</code>, <code>harnesses</code>, <code>languages</code>, <code>sessions</code>, <code>tui</code>, <code>webui</code>.</li>
+        </ul>
+      </article>
+
+      <article id="harnesses" class="doc-section">
+        <h2><span data-i18n="s4.t">Built-In Harnesses, Go AST Rules &amp; ast-grep</span> <a class="anchor" href="#harnesses">#</a></h2>
+        <p data-i18n="s4.p">Eight built-in harnesses cover limits, shell safety, anti-cheat, TDD RED-Lock, BDD spec gate, semantic breaker, hexagonal imports, and adaptive stop gate. Go adds zero-dependency AST checks automatically.</p>
+        <div class="table-wrap">
+          <table class="compat">
+            <thead>
+              <tr><th>Harness / Rule</th><th>Scope</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>line_budget</code></td><td>300 Go / 450 TSX / +30 legacy delta</td><td>deny</td></tr>
+              <tr><td><code>shell_safety</code></td><td>Bash/POSIX AST (<code>mvdan.cc/sh/v3</code>)</td><td>deny / force_ask</td></tr>
+              <tr><td><code>anti_cheat_guard</code></td><td>Protected configs, skips, assertion drops</td><td>deny (lease required)</td></tr>
+              <tr><td><code>tdd_red_lock</code></td><td>Verified RED failure before prod edits</td><td>deny (hook mode)</td></tr>
+              <tr><td><code>arch_layers</code></td><td>hexagonal / clean / custom imports</td><td>deny</td></tr>
+              <tr><td><code>stop_gate</code></td><td>Adaptive light/medium checks before Stop</td><td>block (capped retries)</td></tr>
+              <tr><td><code>go:porcelain-trimspace</code></td><td><code>strings.TrimSpace</code> on <code>--porcelain</code></td><td>deny (&lt;1ms AST)</td></tr>
+              <tr><td><code>go:ansi-sprintf-pad</code></td><td><code>fmt.Sprintf</code> width-pad on <code>.Render()</code></td><td>deny (&lt;1ms AST)</td></tr>
+              <tr><td><code>go:mutex-blocking-io</code></td><td>Blocking HTTP/Walk/exec under Lock/RLock</td><td>deny (&lt;1ms AST)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Starter <code>ast-grep</code> rule pack lives in <code>docs/examples/ast-grep/</code>. Drop <code>sgconfig.yml</code> or <code>.orchestrar/sgconfig.yml</code> in your repo root for automatic discovery.</p>
+      </article>
+
+      <article id="external-harnesses" class="doc-section">
+        <h2><span data-i18n="s5.t">External Harness Protocol v1 (No Go Needed)</span> <a class="anchor" href="#external-harnesses">#</a></h2>
+        <p data-i18n="s5.p">Any executable that reads Event JSON from stdin and writes Decision JSON to stdout plugs right into [[harnesses.external]] in orchestrar.toml.</p>
+        <div class="callout callout-note" data-i18n="s5.callout">In hook mode, external timeouts degrade cleanly to warn. In check/CI mode, errors fail-closed and block the commit.</div>
+        <div class="copyable">
+          <span class="copy"><button type="button" class="copy-button" command="--copy" commandfor="doc-ext-toml" aria-label="Copy TOML config">Copy</button><span class="tip" role="status"></span></span>
+          <pre><code id="doc-ext-toml">[[harnesses.external]]
+name = "no-todo-in-prod"
+enabled = true
+events = ["pre_write", "check"]
+command = "./scripts/no-todo.py"
+timeout_ms = 2000</code></pre>
+        </div>
+        <div class="copyable">
+          <span class="copy"><button type="button" class="copy-button" command="--copy" commandfor="doc-ext-py" aria-label="Copy Python harness example">Copy</button><span class="tip" role="status"></span></span>
+          <pre><code id="doc-ext-py">#!/usr/bin/env python3
+import json, sys
+
+ev = json.load(sys.stdin)
+content = (ev.get("virtual_file") or {}).get("content") or ""
+if "TODO_BLOCK" in content:
+    print(json.dumps({"decision": "deny", "rule": "no-todo", "reason": "TODO_BLOCK found"}))
+else:
+    print(json.dumps({"decision": "allow", "rule": "no-todo"}))</code></pre>
+        </div>
+      </article>
+
+      <article id="contribute-harness" class="doc-section">
+        <h2><span data-i18n="s6.t">Contributing a Built-In Go Harness</span> <a class="anchor" href="#contribute-harness">#</a></h2>
+        <p data-i18n="s6.p">Follow TDD RED-Lock (failing test first), implement ports.Harness, keep state strictly inside ModeHook with t.TempDir(), and register in cmd/orchestrar/wiring.go.</p>
+        <ol>
+          <li>Write failing tests under <code>internal/adapters/harnesses/&lt;name&gt;_test.go</code> and run <code>go test</code>.</li>
+          <li>Implement <code>Name() string</code>, <code>Supports(domain.EventKind) bool</code>, and <code>Evaluate(ctx, domain.Event) domain.Decision</code>.</li>
+          <li>Register the harness in <code>buildDispatcher</code> (<code>cmd/orchestrar/wiring.go</code>).</li>
+          <li>Keep every file under <strong>300 lines</strong> and add user-friendly descriptions in <code>internal/adapters/installer/harnesses.go</code>.</li>
+        </ol>
+      </article>
+
+      <article id="cross-cli" class="doc-section">
+        <h2><span data-i18n="s7.t">Making orchestrAR Transversal to Any AI CLI</span> <a class="anchor" href="#cross-cli">#</a></h2>
+        <p data-i18n="s7.p">Any CLI that can execute a hook command and read exit codes or JSON stdout can be supported in ~200 lines under internal/adapters/&lt;cli&gt;/.</p>
+        <ol>
+          <li>Decode the host's native <code>stdin</code> payload using shared helpers in <code>internal/adapters/hookio/</code>.</li>
+          <li>Translate into <code>domain.Event</code> (<code>EventPreWrite</code>, <code>EventPreCommand</code>, <code>EventPostTest</code>, <code>EventStop</code>).</li>
+          <li>Encode <code>domain.Decision</code> back to the host contract (e.g., Antigravity <code>exit 0</code> JSON, Claude Code <code>exit 2</code> + <code>stderr</code> &amp; <code>hookSpecificOutput</code>, Agent Plugins 1.1.0 <code>$schema</code>).</li>
+          <li>Wire <code>--format &lt;cli&gt;</code> in <code>cmd/orchestrar/cmd_hook.go</code> and add detection in <code>internal/adapters/hostdetect/</code> + atomic JSON merge in <code>internal/adapters/installer/</code>.</li>
+        </ol>
+      </article>
+
+      <article id="observability" class="doc-section">
+        <h2><span data-i18n="s8.t">Observability: TUI, Web UI &amp; Efficacy</span> <a class="anchor" href="#observability">#</a></h2>
+        <p data-i18n="s8.p">All telemetry lands in append-only $PLUGIN_DATA/events.jsonl. Read-time session title resolution turns raw hashes into readable titles across Antigravity, Claude Code, and Codex.</p>
+        <div class="copyable">
+          <span class="copy"><button type="button" class="copy-button" command="--copy" commandfor="doc-obs-cmd" aria-label="Copy observability commands">Copy</button><span class="tip" role="status"></span></span>
+          <pre><code id="doc-obs-cmd">orchestrar watch                      # Live Bubble Tea v2 TUI
+orchestrar ui                         # Embedded SSE dashboard (127.0.0.1:4319)
+orchestrar events --repo my-app       # Multi-axis event feed with session titles
+orchestrar efficacy                   # P0/P1/P2 risk tiers &amp; guardrail liveness
+orchestrar report --html report.html  # Combined token + hook gate report</code></pre>
+        </div>
+      </article>
+
+      <article id="roadmap-contribute" class="doc-section">
+        <h2><span data-i18n="s9.t">Roadmap, PR Checklist &amp; GitHub Pages Deploy</span> <a class="anchor" href="#roadmap-contribute">#</a></h2>
+        <p data-i18n="s9.p">Pick an item from the design roadmap, verify with the checklist below, or copy site/deploy/pages.yml into .github/workflows/pages.yml to publish on GitHub Pages.</p>
+        <ul>
+          <li><code>clone_guard</code> (<code>dry_guard</code>) — Rolling-hash AST duplicate detection</li>
+          <li><code>deadcode_guard</code> — Deterministic zombie-code checks (<code>deadcode</code>, <code>knip</code>, <code>vulture</code>)</li>
+          <li><code>utf8_slice_guard</code> — Safe rune slicing on user-facing text</li>
+          <li><code>atomic_write_guard</code> — Prevent non-atomic <code>os.WriteFile</code> on config/state</li>
+          <li><code>lock_io_guard</code> v2 — Inter-procedural blocking calls under held locks</li>
+        </ul>
+        <div class="copyable">
+          <span class="copy"><button type="button" class="copy-button" command="--copy" commandfor="doc-pr-cmd" aria-label="Copy PR checklist commands">Copy</button><span class="tip" role="status"></span></span>
+          <pre><code id="doc-pr-cmd">go test -race -count=1 ./...
+go vet ./...
+gofmt -l cmd internal
+CGO_ENABLED=0 go build -o bin/orchestrar ./cmd/orchestrar
+./bin/orchestrar check .</code></pre>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <dialog id="support-dialog" class="modal" closedby="any" aria-labelledby="support-dialog-title">
+    <div class="modal-body">
+      <div class="modal-head">
+        <h2 id="support-dialog-title" data-i18n="modal.support.t">Support orchestrAR</h2>
+        <button type="button" class="icon-btn" command="close" commandfor="support-dialog" data-i18n="modal.close">Close</button>
+      </div>
+      <p style="color:var(--muted);font-size:var(--text-sm)" data-i18n="modal.support.d">Choose your preferred way to support independent, MIT-licensed open-source tooling.</p>
+      <div class="support-grid">
+        <a class="support-option" data-config-href="sponsors" href="https://github.com/sponsors/pinedamg" rel="noopener">
+          <div><strong>GitHub Sponsors</strong><span>@pinedamg · Monthly or one-time</span></div>
+          <span>&rarr;</span>
+        </a>
+        <a class="support-option" data-config-href="bmc" href="https://buymeacoffee.com/pinedamg" rel="noopener">
+          <div><strong>Buy Me a Coffee</strong><span>Global one-time support</span></div>
+          <span>&rarr;</span>
+        </a>
+        <a class="support-option" data-config-href="cafecito" href="https://cafecito.app/pinedamg" rel="noopener">
+          <div><strong>Cafecito (Argentina)</strong><span>Mercado Pago / pesos</span></div>
+          <span>&rarr;</span>
+        </a>
+      </div>
+    </div>
+  </dialog>
+
+  <footer class="site-footer">
+    <div class="ar-stripe" aria-hidden="true"></div>
+    <div class="container footer-inner">
+      <p data-i18n="footer.note">MIT License · Built in Argentina with Celeste, Blanco y Sol de Mayo.</p>
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="llms.txt">llms.txt</a>
+        <a data-config-href="repo" href="https://github.com/pinedamg/orchestrAR" rel="noopener">GitHub</a>
+        <a data-config-href="license" href="https://github.com/pinedamg/orchestrAR/blob/main/LICENSE" rel="noopener">MIT License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { DOCS_I18N } from './js/i18n-docs.js';
+    import { bootSite } from './js/app.js';
+    import { initDocsNav } from './js/docs-nav.js';
+    bootSite({ dict: DOCS_I18N, onReady: initDocsNav });
+  </script>
+</body>
+</html>

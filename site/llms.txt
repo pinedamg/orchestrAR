@@ -1,0 +1,31 @@
+# orchestrAR v2
+
+> Deterministic, zero-token (<0.5ms p50) governance guardrails for AI coding CLIs — shipped as a single static Go binary (`CGO_ENABLED=0`).
+
+## Overview
+- Repository: https://github.com/pinedamg/orchestrAR
+- License: MIT
+- Install: `curl -fsSL https://raw.githubusercontent.com/pinedamg/orchestrAR/main/install.sh | sh`
+- Supported AI CLIs: Google Antigravity CLI (native default), Claude Code (`--format claude`), OpenAI Codex CLI 0.174.0+ / Agent Plugins 1.1.0 (`--format agentplugins` / `--format codex`), and any future CLI via the thin host-adapter contract.
+
+## Key Capabilities
+- **0 LLM Tokens on the Hot Path**: Pure Go in-process harnesses evaluate virtual files in memory before disk writes. Silence on pass means zero context overhead.
+- **AST Shell Safety**: Parses Bash/POSIX with `mvdan.cc/sh/v3` (fail-closed). Blocks `--no-verify`, foreground dev servers, `sudo` without `-A`, and dangerous patterns; gates mutating actions with `force_ask`.
+- **Anti-Cheat Guard & Timed Lease**: Locks governance files (`orchestrar.toml`, `hooks.json`, `lefthook.yml`, `.github/workflows/**`) behind human-only `orchestrar unlock --ttl 15m`; blocks new skip/suppression directives and net assertion drops.
+- **TDD RED-Lock**: Requires a verified failing test before allowing production code edits (`PostToolUse` state tracking).
+- **Hexagonal Architecture Boundaries**: Enforces `hexagonal`, `clean`, or `custom` import rules plus `line_budget` (`300` Go / `450` TSX / `+30` legacy delta).
+- **Go AST Rules & `ast-grep`**: Built-in checks for `go:porcelain-trimspace`, `go:ansi-sprintf-pad`, and `go:mutex-blocking-io`, plus automatic `sgconfig.yml` discovery when `ast-grep` is installed.
+- **Observability**: Live Bubble Tea v2 TUI (`orchestrar watch`), embedded SSE Web Dashboard (`orchestrar ui`), human-readable session titles, efficacy scorecards (`orchestrar efficacy`), and HTML token+gate reports (`orchestrar report --html`).
+
+## Documentation & Wiki Anchors
+- Landing Page: `index.html`
+- Docs & Wiki: `docs.html`
+  - `docs.html#zero-token` — Zero-token determinism & virtual files
+  - `docs.html#quickstart` — Installation, wizard & config scopes
+  - `docs.html#architecture` — Hexagonal core (`domain`/`ports`/`app`) & adapters
+  - `docs.html#harnesses` — Built-in harnesses, Go AST rules & `ast-grep`
+  - `docs.html#external-harnesses` — Harness Protocol v1 (JSON over stdin/stdout)
+  - `docs.html#contribute-harness` — Contributing a built-in Go harness
+  - `docs.html#cross-cli` — Adapting orchestrAR to any AI coding CLI
+  - `docs.html#observability` — TUI, Web UI, efficacy & reports
+  - `docs.html#roadmap-contribute` — Roadmap, PR checklist & Pages deploy

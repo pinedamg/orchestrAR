@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="26" fill="#0B1320"/>
+  <rect x="6" y="6" width="116" height="116" rx="22" stroke="#263B57" stroke-width="2"/>
+  <defs>
+    <clipPath id="shieldClip">
+      <path d="M64 16L104 32V61C104 86.5 86.8 106.5 64 114C41.2 106.5 24 86.5 24 61V32L64 16Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#shieldClip)">
+    <rect x="20" y="14" width="88" height="36" fill="#74ACDF"/>
+    <rect x="20" y="50" width="88" height="28" fill="#FFFFFF"/>
+    <rect x="20" y="78" width="88" height="40" fill="#74ACDF"/>
+  </g>
+  <path d="M64 16L104 32V61C104 86.5 86.8 106.5 64 114C41.2 106.5 24 86.5 24 61V32L64 16Z" stroke="#A3CBEF" stroke-width="4.5" stroke-linejoin="round"/>
+  <g transform="translate(64 64)">
+    <g stroke="#D49500" stroke-width="2.4" stroke-linecap="round">
+      <line y1="-15" y2="-11"/>
+      <line y1="11" y2="15"/>
+      <line x1="-15" x2="-11"/>
+      <line x1="11" x2="15"/>
+      <line x1="-10.6" y1="-10.6" x2="-7.8" y2="-7.8"/>
+      <line x1="7.8" y1="7.8" x2="10.6" y2="10.6"/>
+      <line x1="10.6" y1="-10.6" x2="7.8" y2="-7.8"/>
+      <line x1="-7.8" y1="7.8" x2="-10.6" y2="10.6"/>
+    </g>
+    <circle r="8.5" fill="#F6B40E" stroke="#D49500" stroke-width="2"/>
+  </g>
+</svg>
